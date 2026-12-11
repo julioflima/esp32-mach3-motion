@@ -148,12 +148,18 @@ static void LoadSettings()
     if (g_cfg.maxRate < 1000) g_cfg.maxRate = 1000;
     if (g_cfg.maxRate > 99000) g_cfg.maxRate = 99000;
 
-    // derived timing
-    g_sliceUs   = (uint16_t)(g_cfg.sliceMs * 1000);
-    SLICE_S     = g_cfg.sliceMs / 1000.0;
-    GCODE_AHEAD = (g_cfg.bufferMs + g_cfg.sliceMs - 1) / g_cfg.sliceMs;
-    JOG_AHEAD   = (g_cfg.jogBufferMs + g_cfg.sliceMs - 1) / g_cfg.sliceMs;
-    MAX_PULSE_HZ = g_cfg.maxRate;
+    // Slice length and max rate are given to Mach3 once (ExTime, ExternalPulseRates in
+    // InitControl): they must not change while Mach3 runs, or speeds would be wrong.
+    static bool timingLocked = false;
+    if (!timingLocked && Engine) {
+        g_sliceUs    = (uint16_t)(g_cfg.sliceMs * 1000);
+        SLICE_S      = g_cfg.sliceMs / 1000.0;
+        MAX_PULSE_HZ = g_cfg.maxRate;
+        timingLocked = true;
+    }
+    int sliceMs = g_sliceUs / 1000;
+    GCODE_AHEAD = (g_cfg.bufferMs + sliceMs - 1) / sliceMs;
+    JOG_AHEAD   = (g_cfg.jogBufferMs + sliceMs - 1) / sliceMs;
 }
 
 // ---------------------------------------------------------------------------------

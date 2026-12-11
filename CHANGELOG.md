@@ -2,6 +2,21 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.6.0 - 2026-12-11
+Everything the BSMCE04U-PP class of boards does, on an ESP32, plus a faster and safer motion path. **Update the DLL and the firmware together.**
+
+- **4 axes X Y Z A** by default (`NUM_MOTORS 4`, `Motors=4`).
+- **Inputs IN1-IN4** (GPIO 34/35/36/39), sampled every 5 us with a digital filter (`InputFilterUs`), mapped to Mach3 *Ports and Pins* on port 1 pins 1-4.
+- **E-stop input and limits handled inside the ESP32 interrupt**: E-stop while active; a limit edge while moving stops at once; jogging off an active switch is allowed.
+- **Outputs OUT1-OUT4** (GPIO 13/21/22/32) from Mach3 output signals on port 1 pins 1-4; switched off inside the interrupt on E-stop.
+- **Spindle speed PWM** on GPIO33 for a 0-10 V converter (`SpindlePwmHz`), from the Mach3 spindle speed.
+- **MPG handwheel** on GPIO 4/5 with the hardware quadrature counter, fed to Mach3 encoder inputs (port 1 pins 10/11).
+- **Homing with switches**: seek, stop, slow back-off, position latched by the interrupt where the switch opens.
+- **Probing (G31)**: position latched by the interrupt at the touch; the rest of the move is discarded.
+- **Faster than before**: pulse interrupt at 200 kHz on its own CPU core (up to ~99 kHz per axis, 5 us pulses); a pump thread feeds the ESP32 every 2 ms, so only 80 ms of motion is queued (`BufferMs`, `JogBufferMs`) and Feed Hold/Stop react quickly; configurable slice length (`SliceMs` 1/2/4 ms) and `MaxStepRate`.
+- New protocol frames `IOCFG`, `OUTPUTS`, `PROBE`, `HOME`, `IO_STATUS` (older peers ignore them).
+- Full documentation in `docs/` with diagrams and the ESP32 pin map.
+
 ## v0.5.0 - 2026-12-11
 - **Project standard: English only, plain ASCII.** Messages, configuration dialog, `.ini` keys, test tool, code comments, README and CHANGELOG are in English with no accents or other non-ASCII characters. A new `standards` build step fails if any file breaks the rule.
 - The Portuguese language option was removed; all messages come from the English catalog in `plugin/Messages.h`.

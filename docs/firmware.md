@@ -1,0 +1,106 @@
+# Firmware
+
+[Back to the README](../README.md)
+
+Source: `firmware/Esp32Motion/` (Arduino sketch). The motion core and the protocol are plain C headers shared with the plugin and the tests: `common/motion_core.h`, `common/esp_proto.h` (the sketch folder holds copies; the build checks they are identical).
+
+## Build and flash
+
+**Without installing anything:** https://espressif.github.io/esptool-js/ -> Connect -> flash `Esp32Motion-firmware-full.bin` (from Releases) at address `0x0`.
+
+**Arduino IDE:**
+1. Board package **esp32** by Espressif, version 3.x or newer (CI builds with 4.0.0).
+2. Open `firmware/Esp32Motion/Esp32Motion.ino`, board **ESP32 Dev Module**, Upload.
+
+**Command line:** `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/Esp32Motion`
+
+Flash use is about 24 %, RAM about 11 %.
+
+## Compile options (top of the sketch)
+
+| Define | Default | Meaning |
+|---|---|---|
+| `NUM_MOTORS` | `4` | motors driven (1-4); the plugin uses `min(NUM_MOTORS, Motors=)` |
+| `TICK_HZ` | `200000` | pulse interrupt rate. 200 kHz: 5 us STEP pulses, up to ~99 kHz per axis. 100 kHz: 10 us pulses, up to ~49 kHz |
+| `PINS`, `IN_PINS`, `OUT_PINS`, `PIN_*` | see [hardware](hardware.md) | pin map |
+| `PWM_BITS` | `10` | spindle PWM resolution |
+| `BAUD` | `921600` | must match `Baud=` in the `.ini` |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Core1["Core 1 - Arduino loop"]
+    RX["USB serial<br/>frame parser (CRC, resync)"] --> H["handleFrame()<br/>MOVE, CONFIG, IOCFG, OUTPUTS,<br/>PROBE, HOME, ENABLE, ESTOP, SETPOS"]
+    H --> RING[("slice buffer<br/>1024 x N x int16")]
+    HOME["runHoming()<br/>generates slices"] --> RING
+    MPG["readMpg()<br/>PCNT quadrature counter"]
+    OUTS["applyOutputs()<br/>OUT1-4, spindle PWM"]
+    ST["sendStatus() every 20 ms<br/>STATUS_REPLY + IO_STATUS"]
+  end
+  subgraph Core0["Core 0 - pulse interrupt, 200 kHz"]
+    IN["read IN1-IN4<br/>mc_inputs(): filter, E-stop,<br/>limits, probe and home latches"] --> TICK["mc_tick(): watchdog,<br/>DDA, STEP/DIR masks"]
+    TICK --> GPIO["GPIO set/clear registers<br/>(ENABLE and outputs off on E-stop)"]
+  end
+  RING --> TICK
+```
+
+- The **pulse interrupt** is installed from a task pinned to **core 0**, so it runs there alone. USB, parsing, homing, the MPG and the status reports run on **core 1** and can never delay a pulse.
+- Pins are written through the GPIO set/clear registers in one go per tick.
+
+## Pulse generation
+
+Each slice (4 ms by default) says how many steps each axis makes. Inside the slice the interrupt spreads them with a **centered DDA** (Bresenham):
+
+- a STEP pulse lasts exactly one tick (5 us at 200 kHz);
+- two steps are never back to back, so the maximum is `ticks per slice / 2 - 1` steps per slice (399 per 4 ms = 99.75 kHz);
+- the first step of a slice comes at least one tick after a DIR change and the last one ends at least one tick before the next change (DIR setup and hold);
+- steps above the per-slice maximum are carried over to the next slice, never lost.
+
+The automatic tests check all of this, plus exact step counts, on every build at both 100 kHz and 200 kHz.
+
+## Safety
+
+| Event | Reaction (inside the interrupt unless noted) |
+|---|---|
+| No valid frame from the PC for 150 ms | E-stop (watchdog), even if the main loop hangs |
+| A MOVE packet missing (sequence gap) | E-stop: the position can no longer be trusted (core 1) |
+| EStop input active | E-stop while active |
+| Limit input becomes active while moving | E-stop |
+| Any E-stop | buffer flushed, no new pulse starts, a pulse already started just ends, DIR does not change, ENABLE off, OUT1-4 off, spindle PWM 0 |
+| Level inversion change (STEP/DIR/ENABLE/inputs) | only accepted while the motors are disabled, so a level change never becomes a step |
+
+The E-stop stays latched until Mach3 sends ENABLE (the RESET button). The reason is reported to the plugin (`EPF_WATCHDOG`, `EPF_SEQ_ERR`, `EPF_INPUT` with `EPIO_ESTOP_INPUT` or `EPIO_LIMIT_TRIP`).
+
+## Inputs
+
+IN1-IN4 are read every tick (5 us). A change must last `InputFilterUs` (default 30 us) to be accepted. The roles (E-stop mask, limit mask, inversion) come from the plugin, which derives them from Mach3 *Ports and Pins*.
+
+## Homing
+
+Started by the `HOME` command (motor, direction, input, fast and slow rates, acceleration, max travel):
+
+1. **Seek**: moves toward the switch, ramping up to the fast rate, keeping only ~32 ms of motion queued.
+2. The interrupt sees the switch close: stops at once (buffer flushed).
+3. **Back off**: moves the other way at the slow rate.
+4. The interrupt sees the switch open: latches that motor position exactly and stops. State `DONE`, position in `IO_STATUS.homePos`.
+
+If the switch is already closed at the start, the seek is skipped. E-stop, disable or exceeding the max travel end the sequence with `FAIL`. While homing, the home input is not treated as a limit.
+
+## Probing
+
+`PROBE arm` selects the probe input. On its activation edge the interrupt copies all positions to `probePos`, sets `EPIO_PROBE_HIT`, disarms and stops the motion (no E-stop).
+
+## Outputs, spindle and MPG
+
+- `OUTPUTS` sets OUT1-OUT4 and the spindle duty (0-1000 per mille). Outputs are high when on.
+- Spindle PWM on GPIO33 through the LEDC peripheral, frequency from `IOCFG` (default 1 kHz), 10-bit resolution.
+- The MPG uses the hardware pulse counter (PCNT) in full quadrature with a 1 us glitch filter; the count is reported as a 32-bit value.
+
+## Status LED
+
+| LED | Meaning |
+|---|---|
+| off | connected, motors disabled (press RESET in Mach3) |
+| on | enabled |
+| blinking | E-stop |

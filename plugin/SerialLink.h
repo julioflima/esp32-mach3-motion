@@ -24,6 +24,12 @@ public:
     ~SerialLink();
 
     bool Open(const char *port, DWORD baud);
+
+    // Detecção automática: abre a porta, manda HELLO e espera um STATUS_REPLY
+    // válido (CRC ok) do firmware. Não usa a instância (pode rodar em outra thread).
+    static bool Probe(const char *port, DWORD baud, DWORD timeoutMs);
+    // Lista as portas COM existentes (registro do Windows), sem duplicatas.
+    static int ListPorts(char ports[][32], int max);
     void Close();
     bool IsOpen() const { return m_h != INVALID_HANDLE_VALUE; }
 

@@ -28,7 +28,7 @@
 
 #include "SerialLink.h"
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.3.0"
+#define PLUGIN_NAME   "ESP32-Motion-v0.4.0"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
 #define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
 #define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s
@@ -63,7 +63,8 @@ static char               *ProfileName;
 // Configuração (Esp32Motion.ini, na pasta PlugIns do Mach3)
 // ---------------------------------------------------------------------------------
 struct Settings {
-    char  port[32]  = "COM3";
+    char  port[32]  = "AUTO";                // "AUTO" = procura o ESP32 em todas as portas COM
+    char  lastPort[32] = "";                 // última porta onde o ESP32 foi encontrado
     DWORD baud      = 921600;
     int   motors    = 2;                     // quantos motores usar (1..6)
     int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // eixo do Mach3 de cada motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
@@ -82,7 +83,7 @@ static void LoadSettings()
     if (dot) strcpy_s(dot, g_iniPath + MAX_PATH - dot, ".ini");
 
     if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {
-        WritePrivateProfileStringA("ESP32", "Porta", "COM3", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Porta", "AUTO", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Baud", "921600", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motores", "2", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EixoMotor1", "0", g_iniPath);
@@ -93,7 +94,9 @@ static void LoadSettings()
         WritePrivateProfileStringA("ESP32", "EixoMotor6", "5", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EnableInvertido", "1", g_iniPath);
     }
-    GetPrivateProfileStringA("ESP32", "Porta", "COM3", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
+    GetPrivateProfileStringA("ESP32", "Porta", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
+    GetPrivateProfileStringA("ESP32", "UltimaPorta", "", g_cfg.lastPort, sizeof(g_cfg.lastPort), g_iniPath);
+    if (g_cfg.port[0] == 0) strcpy_s(g_cfg.port, "AUTO");
     g_cfg.baud      = GetPrivateProfileIntA("ESP32", "Baud", 921600, g_iniPath);
     g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motores", 2, g_iniPath);
     if (g_cfg.motors < 1) g_cfg.motors = 1;
@@ -209,27 +212,87 @@ static void ResetMotionState()
     MainPlanner->SoftWait = 0;
 }
 
+static bool IsAuto() { return _stricmp(g_cfg.port, "AUTO") == 0; }
+
+// ---- detecção automática (thread própria, não trava o Mach3) ----
+static volatile LONG g_scanBusy = 0, g_scanDone = 0;
+static char  g_scanFound[32];
+static char  g_connectedPort[32];
+
+static DWORD WINAPI ScanThread(LPVOID)
+{
+    char ports[64][32];
+    int n = SerialLink::ListPorts(ports, 64);
+    char found[32] = "";
+
+    // tenta primeiro a última porta onde o ESP32 estava
+    if (g_cfg.lastPort[0] && SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
+        strcpy_s(found, g_cfg.lastPort);
+    for (int i = 0; i < n && !found[0]; i++) {
+        if (_stricmp(ports[i], g_cfg.lastPort) == 0) continue;
+        if (SerialLink::Probe(ports[i], g_cfg.baud, 1200)) strcpy_s(found, ports[i]);
+    }
+    strcpy_s(g_scanFound, found);
+    InterlockedExchange(&g_scanDone, 1);
+    InterlockedExchange(&g_scanBusy, 0);
+    return 0;
+}
+
+static void OpenAndInit(const char *port)
+{
+    g_n = g_cfg.motors;
+    g_link.SetAxes(g_n);
+    if (!g_link.Open(port, g_cfg.baud)) return;
+
+    // espera o primeiro status (até 1,5 s: abrir a porta pode reiniciar o ESP32)
+    for (int i = 0; i < 150 && !g_link.Status().valid; i++) Sleep(10);
+    EspStatus st = g_link.Status();
+    if (!st.valid) { g_link.Close(); return; }       // não é o ESP32 (ou não respondeu)
+
+    strcpy_s(g_connectedPort, port);
+    if (_stricmp(port, g_cfg.lastPort) != 0) {        // lembra para conectar mais rápido
+        strcpy_s(g_cfg.lastPort, port);
+        WritePrivateProfileStringA("ESP32", "UltimaPorta", port, g_iniPath);
+    }
+    if (st.axes >= 1 && st.axes < g_n) {
+        char m[128];
+        _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d (Motores=%d no .ini)", st.axes, st.axes, g_cfg.motors);
+        SetMachError(m);
+        g_n = st.axes;
+    }
+    g_link.SetAxes(g_n);
+    SendConfigAndSync();
+    if (!Engine->EStop) g_link.SendEnable(true);
+
+    char m[96];
+    _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 conectado em %s (%d motores)", port, g_n);
+    SetMachError(m);
+}
+
 static void TryOpenLink()
 {
     if (g_link.IsOpen()) return;
-    if (GetTickCount() - g_lastOpenTry < 2000) return;
-    g_lastOpenTry = GetTickCount();
-    g_n = g_cfg.motors;
-    g_link.SetAxes(g_n);
-    if (g_link.Open(g_cfg.port, g_cfg.baud)) {
-        // espera o primeiro status para saber quantos motores o ESP32 tem
-        for (int i = 0; i < 40 && !g_link.Status().valid; i++) Sleep(10);
-        EspStatus st = g_link.Status();
-        if (st.valid && st.axes >= 1 && st.axes < g_n) {
-            char m[128];
-            _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d (Motores=%d no .ini)", st.axes, st.axes, g_cfg.motors);
-            SetMachError(m);
-            g_n = st.axes;
-        }
-        g_link.SetAxes(g_n);
-        SendConfigAndSync();
-        if (!Engine->EStop) g_link.SendEnable(true);
+
+    if (!IsAuto()) {                                  // porta fixa no .ini
+        if (GetTickCount() - g_lastOpenTry < 2000) return;
+        g_lastOpenTry = GetTickCount();
+        OpenAndInit(g_cfg.port);
+        return;
     }
+
+    // AUTO: resultado de uma varredura pronta?
+    if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
+        if (g_scanFound[0]) OpenAndInit(g_scanFound);
+        else SetMachError("ESP32 nao encontrado em nenhuma porta COM - verifique o cabo USB/driver");
+        g_lastOpenTry = GetTickCount();
+        return;
+    }
+    // senão, dispara uma nova varredura (no máximo a cada 3 s)
+    if (g_scanBusy || GetTickCount() - g_lastOpenTry < 3000) return;
+    g_lastOpenTry = GetTickCount();
+    InterlockedExchange(&g_scanBusy, 1);
+    HANDLE t = CreateThread(NULL, 0, ScanThread, NULL, 0, NULL);
+    if (t) CloseHandle(t); else InterlockedExchange(&g_scanBusy, 0);
 }
 
 // ---------------------------------------------------------------------------------
@@ -406,12 +469,13 @@ __declspec(dllexport) void Config()
     char msg[800];
     _snprintf_s(msg, sizeof(msg), _TRUNCATE,
         "ESP32 Motion (N motores STEP/DIR)\n\n"
-        "Porta: %s   Baud: %lu\nMotores no .ini: %d   Motores no ESP32: %d\n%s\n"
+        "Porta: %s%s%s   Baud: %lu\nMotores no .ini: %d   Motores no ESP32: %d\n%s\n"
         "Conexão: %s\n\n"
         "Inversão de STEP/DIR: use Config > Ports and Pins > Motor Outputs (Low Active).\n"
         "Velocidade/aceleração: Config > Motor Tuning.\n\n"
         "Abrir o arquivo de configuração (%s) para editar?",
-        g_cfg.port, g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, mapa,
+        g_cfg.port, g_link.IsOpen() ? "  -> conectado em " : "", g_link.IsOpen() ? g_connectedPort : "",
+        g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, mapa,
         g_link.Connected() ? "OK" : "SEM COMUNICAÇÃO", g_iniPath);
     if (MessageBoxA(NULL, msg, PLUGIN_NAME, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
@@ -439,6 +503,11 @@ __declspec(dllexport) void Update()
 
     // Comunicação
     bool linkNow = g_link.Connected();
+    // porta aberta mas o ESP32 sumiu (cabo desligado) há > 2 s: fecha para procurar de novo
+    if (g_link.IsOpen() && !linkNow) {
+        EspStatus s0 = g_link.Status();
+        if (!s0.valid || GetTickCount() - s0.tick > 2000) g_link.Close();
+    }
     if (!linkNow && !Engine->EStop) {
         Engine->EStop = true;
         SetMachError("ESP32: sem comunicacao (verifique cabo USB / porta COM)");

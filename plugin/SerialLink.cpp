@@ -16,17 +16,15 @@ SerialLink::~SerialLink()
     DeleteCriticalSection(&m_wcs);
 }
 
-bool SerialLink::Open(const char *port, DWORD baud)
+static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
 {
-    Close();
     char name[64];
     _snprintf_s(name, sizeof(name), _TRUNCATE, "\\\\.\\%s", port);   // suporta COM10+
-    m_h = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-    if (m_h == INVALID_HANDLE_VALUE) return false;
-
+    HANDLE h = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return h;
     DCB dcb = {0};
     dcb.DCBlength = sizeof(dcb);
-    GetCommState(m_h, &dcb);
+    GetCommState(h, &dcb);
     dcb.BaudRate = baud;
     dcb.ByteSize = 8;
     dcb.Parity = NOPARITY;
@@ -37,15 +35,77 @@ bool SerialLink::Open(const char *port, DWORD baud)
     dcb.fOutxCtsFlow = FALSE;
     dcb.fOutxDsrFlow = FALSE;
     dcb.fOutX = dcb.fInX = FALSE;
-    if (!SetCommState(m_h, &dcb)) { Close(); return false; }
-
+    if (!SetCommState(h, &dcb)) { CloseHandle(h); return INVALID_HANDLE_VALUE; }
     COMMTIMEOUTS to = {0};
     to.ReadIntervalTimeout = 2;
-    to.ReadTotalTimeoutConstant = 5;   // leitura volta em <= ~5 ms
+    to.ReadTotalTimeoutConstant = readTimeoutMs;
     to.WriteTotalTimeoutConstant = 100;
-    SetCommTimeouts(m_h, &to);
-    SetupComm(m_h, 8192, 8192);
-    PurgeComm(m_h, PURGE_RXCLEAR | PURGE_TXCLEAR);
+    SetCommTimeouts(h, &to);
+    SetupComm(h, 8192, 8192);
+    PurgeComm(h, PURGE_RXCLEAR | PURGE_TXCLEAR);
+    return h;
+}
+
+bool SerialLink::Probe(const char *port, DWORD baud, DWORD timeoutMs)
+{
+    HANDLE h = OpenComRaw(port, baud, 20);
+    if (h == INVALID_HANDLE_VALUE) return false;   // não existe ou está em uso
+    ep_parser p;
+    ep_parser_init(&p);
+    uint8_t hello[4];
+    int hn = ep_build(hello, EP_HELLO, NULL, 0);
+    DWORD start = GetTickCount(), lastHello = 0;
+    bool found = false;
+    while (!found && GetTickCount() - start < timeoutMs) {
+        // reenviar a cada 200 ms: abrir a porta pode reiniciar o ESP32 (boot ~0,5 s)
+        if (lastHello == 0 || GetTickCount() - lastHello >= 200) {
+            DWORD w = 0;
+            WriteFile(h, hello, hn, &w, NULL);
+            lastHello = GetTickCount();
+        }
+        uint8_t rx[256];
+        DWORD n = 0;
+        if (ReadFile(h, rx, sizeof(rx), &n, NULL) && n) {
+            for (DWORD i = 0; i < n && !found; i++) {
+                ep_push(&p, rx[i]);
+                int r;
+                while ((r = ep_poll(&p)) != 0)
+                    if (r == 1 && p.type == EP_STATUS_REPLY && p.len >= EP_STATUS_HDR &&
+                        p.buf[6] >= 1 && p.buf[6] <= EP_MAX_AXES && p.len == EP_STATUS_LEN(p.buf[6]))
+                        found = true;
+            }
+        }
+    }
+    CloseHandle(h);
+    return found;
+}
+
+int SerialLink::ListPorts(char ports[][32], int max)
+{
+    int count = 0;
+    HKEY key;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\SERIALCOMM", 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return 0;
+    for (DWORD i = 0; count < max; i++) {
+        char name[256], data[32];
+        DWORD nlen = sizeof(name), dlen = sizeof(data), type = 0;
+        LONG r = RegEnumValueA(key, i, name, &nlen, NULL, &type, (LPBYTE)data, &dlen);
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS || type != REG_SZ) continue;
+        data[sizeof(data) - 1] = 0;
+        bool dup = false;
+        for (int k = 0; k < count; k++) if (_stricmp(ports[k], data) == 0) dup = true;
+        if (!dup) strcpy_s(ports[count++], 32, data);
+    }
+    RegCloseKey(key);
+    return count;
+}
+
+bool SerialLink::Open(const char *port, DWORD baud)
+{
+    Close();
+    m_h = OpenComRaw(port, baud, 5);   // leitura volta em <= ~5 ms
+    if (m_h == INVALID_HANDLE_VALUE) return false;
 
     ep_parser_init(&m_parser);
     m_stop = false;

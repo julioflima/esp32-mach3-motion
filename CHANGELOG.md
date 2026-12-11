@@ -2,6 +2,11 @@
 
 Use sempre a DLL e o firmware **da mesma versão**.
 
+## v0.4.0 — 11/12/2026
+- **Detecção automática do ESP32:** com `Porta=AUTO` (padrão) o plugin testa as portas COM em segundo plano (sem travar o Mach3), manda um HELLO e fica com a que responder como ESP32. A porta encontrada é guardada em `UltimaPorta=` e testada primeiro da próxima vez.
+- Cabo desligado e religado: o plugin fecha a porta e procura o ESP32 de novo sozinho (aperte RESET para sair do E-stop).
+- Firmware igual ao da v0.3.0 (protocolo compatível).
+
 ## v0.3.0 — 11/12/2026
 - **Segurança de comunicação:** watchdog de 150 ms dentro da interrupção do ESP32; pacotes de movimento numerados (faltou um → E-stop); PC exige confirmação (ack) em 150 ms; nenhuma borda de STEP/DIR depois da falha; ENABLE desligado na interrupção; E-stop travado até o RESET.
 - Inversão de níveis de STEP/DIR/ENABLE só com os motores desabilitados.

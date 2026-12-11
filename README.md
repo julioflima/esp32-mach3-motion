@@ -115,17 +115,21 @@ Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**:
 ### 2. Instalar o plugin
 1. Baixe `Esp32Motion.dll` em **Actions** (último build verde → *Artifacts*) ou em **Releases**.
 2. Copie para `C:\Mach3\PlugIns\`.
-3. Abra o Mach3 e escolha **ESP32-Motion-v0.3.0** na janela "Motion Control Hardware PlugIn sensed".
-4. Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`. Ajuste a porta COM:
-   ```ini
-   [ESP32]
-   Porta=COM3
-   Baud=921600
-   EixoMotor1=0   ; 0=X 1=Y 2=Z 3=A
-   EixoMotor2=1
-   EnableInvertido=1
-   ```
-   (atalho: *Config > Config Plugins > ESP32-Motion > CONFIG*). Depois aperte **RESET** no Mach3.
+3. Ligue o ESP32 na USB e abra o Mach3. Escolha **ESP32-Motion** na janela "Motion Control Hardware PlugIn sensed".
+4. **Pronto — a porta COM é detectada sozinha.** O plugin testa as portas COM em segundo plano, manda um "olá" e fica com a que responder como ESP32 (mensagem *"ESP32 conectado em COMx"* e LED do ESP32 aceso). Aperte **RESET** no Mach3 para habilitar os motores.
+   - Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`:
+     ```ini
+     [ESP32]
+     Porta=AUTO        ; ou fixe uma porta, ex.: COM5
+     UltimaPorta=COM5  ; preenchido sozinho; testada primeiro da próxima vez
+     Baud=921600
+     Motores=2
+     EixoMotor1=0      ; 0=X 1=Y 2=Z 3=A 4=B 5=C
+     EixoMotor2=1
+     EnableInvertido=1
+     ```
+   - Se o Windows não mostrar uma porta COM para o ESP32, instale o driver do chip USB da placa (CP2102 ou CH340).
+   - A detecção manda um pacote curto de 4 bytes em cada porta livre. Se você tiver outro aparelho serial sensível no PC, fixe a porta (`Porta=COM5`) para não testar as outras.
 5. Configure **Motor Tuning** (passos por unidade, velocidade, aceleração) como sempre. Inversão de STEP/DIR: *Ports and Pins > Motor Outputs > Low Active*.
 
 ### 3. Testar sem o Mach3

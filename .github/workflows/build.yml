@@ -5,8 +5,6 @@ permissions:
 
 on:
   push:
-    tags: ['v*']
-    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -64,7 +62,7 @@ jobs:
 
   release:
     # Publica uma Release pública com a DLL e o firmware a cada push na main
-    if: github.ref == 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref == 'refs/heads/main'
     needs: [tests, plugin, firmware]
     runs-on: ubuntu-latest
     steps:
@@ -95,26 +93,45 @@ jobs:
           files: upload/*
 
   versioned:
-    # Tag vX.Y.Z -> Release fixa com esse número (não é sobrescrita)
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Versão do arquivo VERSION -> Release fixa vX.Y.Z (criada uma única vez, nunca sobrescrita).
+    # Para lançar nova versão: mude VERSION e o CHANGELOG.md na main.
+    if: github.ref == 'refs/heads/main'
     needs: [tests, plugin, firmware]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Versão já publicada?
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="v$(tr -d ' \n\r' < VERSION)"
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "$v" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$v já existe, nada a fazer"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.exists == 'false'
         with:
           path: dist
       - name: Organizar arquivos
+        if: steps.ver.outputs.exists == 'false'
         run: |
           mkdir -p upload
           cp dist/Esp32Motion-dll/Esp32Motion.dll upload/
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin upload/Esp32Motion-firmware-completo.bin
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin upload/Esp32Motion-firmware-app.bin
       - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.exists == 'false'
         with:
-          name: ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.ver.outputs.tag }}
           make_latest: true
           body: |
-            Versão **${{ github.ref_name }}** — veja o que mudou no [CHANGELOG](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md).
+            Versão **${{ steps.ver.outputs.tag }}** — veja o que mudou no [CHANGELOG](https://github.com/${{ github.repository }}/blob/${{ steps.ver.outputs.tag }}/CHANGELOG.md).
 
             **Esp32Motion.dll** → copie para `C:\\Mach3\\PlugIns\\`
             **Esp32Motion-firmware-completo.bin** → grave no ESP32 no endereço `0x0` (ex.: https://espressif.github.io/esptool-js/)
@@ -122,5 +139,3 @@ jobs:
 
             ⚠️ Use sempre DLL e firmware **da mesma versão**.
           files: upload/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -36,7 +36,7 @@ Flash use is about 24 %, RAM about 11 %.
 
 ```mermaid
 flowchart TB
-  subgraph Core1["Core 1 - Arduino loop"]
+  subgraph Core1["Core 1 - Arduino loop, between pulse interrupts"]
     RX["USB serial<br/>frame parser (CRC, resync)"] --> H["handleFrame()<br/>MOVE, CONFIG, IOCFG, OUTPUTS,<br/>PROBE, HOME, ENABLE, ESTOP, SETPOS"]
     H --> RING[("slice buffer<br/>1024 x N x int16")]
     HOME["runHoming()<br/>generates slices"] --> RING
@@ -44,7 +44,7 @@ flowchart TB
     OUTS["applyOutputs()<br/>OUT1-4, spindle PWM"]
     ST["sendStatus() every 20 ms<br/>STATUS_REPLY + IO_STATUS"]
   end
-  subgraph Core0["Core 0 - pulse interrupt, 200 kHz"]
+  subgraph Core0["Core 1 - pulse interrupt, 200 kHz (Wi-Fi stays on core 0)"]
     IN["read IN1-IN4<br/>mc_inputs(): filter, E-stop,<br/>limits, probe and home latches"] --> TICK["mc_tick(): watchdog,<br/>DDA, STEP/DIR masks"]
     TICK --> GPIO["GPIO set/clear registers<br/>(ENABLE and outputs off on E-stop)"]
   end
@@ -69,7 +69,8 @@ flowchart TB
   linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
-- The **pulse interrupt** is installed from a task pinned to **core 0**, so it runs there alone. USB, parsing, homing, the MPG and the status reports run on **core 1** and can never delay a pulse.
+- The **pulse interrupt** is installed from a task pinned to **core 1**. Wi-Fi and its interrupts run on **core 0**, so they can never delay or starve a pulse. USB, parsing, homing, the MPG and the status reports run in the Arduino loop on core 1, in the time between pulse interrupts (the interrupt always has priority). Up to 0.7.2 the pulse interrupt shared core 0 with Wi-Fi, which could trip the interrupt watchdog and restart the ESP32 in a loop.
+- **Safety net:** if the last restart was a crash, a watchdog or a power dip, the ESP32 starts without Wi-Fi (USB only) so it can never restart in a loop. Power it off and on to try Wi-Fi again.
 - Pins are written through the GPIO set/clear registers in one go per tick.
 
 ## Pulse generation
@@ -88,7 +89,7 @@ The automatic tests check all of this, plus exact step counts, on every build at
 | Event | Reaction (inside the interrupt unless noted) |
 |---|---|
 | No valid frame from the PC for 150 ms | E-stop (watchdog), even if the main loop hangs |
-| A MOVE packet missing (sequence gap) | E-stop: the position can no longer be trusted (core 1) |
+| A MOVE packet missing (sequence gap) | E-stop: the position can no longer be trusted |
 | EStop input active | E-stop while active |
 | Limit input becomes active while moving | E-stop |
 | Any E-stop | buffer flushed, no new pulse starts, a pulse already started just ends, DIR does not change, ENABLE off, OUT1-4 off, spindle PWM 0 |

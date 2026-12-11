@@ -40,9 +40,9 @@ text(362,553,"USB cable, 921600 baud",15,"#ffffff","bold")
 text(362,575,"ESP32 confirms every packet (ack)",14,"#cbd5e1")
 # ESP32
 zone(630,460,"ESP32",TE)
-step("4",655,100,"Core 1 receives",["Checks the CRC and the packet order, then puts","the slices in a queue (up to 1024 slices)."],TE)
+step("4",655,100,"ESP32 receives",["Checks the CRC and the packet order, then puts","the slices in a queue (up to 1024 slices)."],TE)
 down(340,755,785)
-step("5",785,180,"Core 0 makes the pulses",["200,000 times per second it spreads each slice's","steps evenly in time:"],TE)
+step("5",785,180,"Pulse interrupt (own core)",["200,000 times per second it spreads each slice's","steps evenly in time:"],TE)
 # waveform
 wx,wy=110,895
 text(wx-6,wy+4,"STEP",13,"#5eead4","bold","end")

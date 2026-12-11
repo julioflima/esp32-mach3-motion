@@ -2,6 +2,11 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.7.3 - 2026-12-11
+- **Fix: ESP32 restarting in a loop with Wi-Fi (0.7.0-0.7.2).** The 200 kHz pulse interrupt shared CPU core 0 with Wi-Fi and tripped the interrupt watchdog. The pulse interrupt now runs on core 1; Wi-Fi keeps core 0.
+- Safety net: after a crash, watchdog or power-dip restart the ESP32 starts without Wi-Fi (USB only), so it can never restart in a loop; power it off and on to try Wi-Fi again.
+- Wi-Fi transmit power 15 dBm (lower current peaks on weak USB supplies).
+
 ## v0.7.2 - 2026-12-11
 - Fixed address for the status page: **http://esp32-motion.local** (was `esp32-motion-XXXX.local`).
 - README: the download step shows where each file is inside the ZIP.

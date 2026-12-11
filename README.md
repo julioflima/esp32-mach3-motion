@@ -131,8 +131,8 @@ Note: the ESP32 works at 3.3 V, so the interface circuits (optocouplers, driver 
 1. **Your G-code** says where to go and how fast.
 2. **Mach3** plans the path (speed up, cruise, slow down) and cuts it into 4 ms slices: how many steps each axis makes in each slice.
 3. **The plugin** (`Esp32Motion.dll`) packs the slices into numbered packets with a CRC check and sends them over USB or Wi-Fi, about 80 ms ahead (250 ms over Wi-Fi) of the machine.
-4. **ESP32 core 1** checks each packet, confirms it (ack) and puts the slices in a queue.
-5. **ESP32 core 0** runs 200,000 times per second and turns each slice into evenly spaced STEP pulses plus the DIR level. The same code reads the switches: limit, E-stop or a lost link stop the pulses in microseconds.
+4. **The ESP32** checks each packet, confirms it (ack) and puts the slices in a queue.
+5. **The pulse interrupt** (on its own CPU core, away from Wi-Fi) runs 200,000 times per second and turns each slice into evenly spaced STEP pulses plus the DIR level. The same code reads the switches: limit, E-stop or a lost link stop the pulses in microseconds.
 6. **The drivers** move the motors one (micro)step per pulse.
 
 Every 20 ms the ESP32 sends the real position, the inputs and the MPG count back, so the Mach3 DROs and LEDs follow the machine. The full technical diagrams are in [docs/firmware.md](docs/firmware.md) and [docs/plugin.md](docs/plugin.md).

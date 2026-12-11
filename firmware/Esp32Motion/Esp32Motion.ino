@@ -14,8 +14,9 @@
  * Pin map: see the README (diagram) or the table below.
  *
  * Performance (vs. the usual Mach3 USB boards):
- *  - the pulse interrupt runs at 200 kHz on its own CPU core (core 0); USB, parsing,
- *    homing and the MPG run on core 1, so communication never delays a pulse;
+ *  - the pulse interrupt runs at 200 kHz on CPU core 1; Wi-Fi and its interrupts run on
+ *    core 0, so they never delay or starve a pulse (USB, parsing, homing and the MPG
+ *    run in the Arduino loop on core 1, between pulse interrupts);
  *  - up to ~99.7 kHz per axis on all 4 axes at once, 5 us STEP pulses, >= 5 us DIR setup
  *    (set TICK_HZ to 100000 for drivers that need 10 us pulses: ~49.7 kHz per axis);
  *  - 1024-slice buffer, inputs sampled every 5 us.
@@ -42,6 +43,7 @@
 #include <Arduino.h>
 #include "soc/gpio_struct.h"
 #include "driver/pulse_cnt.h"
+#include "esp_system.h"
 
 #define WIFI_ENABLE 1          /* 0 = USB only (no Wi-Fi code at all) */
 #if WIFI_ENABLE
@@ -80,7 +82,7 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.7.2"
+#define FW_VERSION  "0.7.3"
 #define PIN_BOOT    0          /* BOOT button: hold 3 s at power on = forget the Wi-Fi network */
 #define AP_PASS     ""         /* setup network password: "" = open (it is switched off once
                                   the ESP32 joins your Wi-Fi); or 8+ characters */
@@ -197,6 +199,8 @@ static uint32_t   wifiStartMs = 0;
 static bool       apOn = false, mdnsOn = false;
 static uint32_t   lastOnlineMs = 0;   /* last time the saved Wi-Fi was connected */
 #endif
+
+static bool wifiSafeMode = false;      /* Wi-Fi not started after a crash or power-dip restart */
 
 static void writeLink(uint8_t link, const uint8_t *f, int n)
 {
@@ -595,6 +599,7 @@ static void setupWifi()
     WiFi.setHostname(hostName);
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);                        /* no power save: lowest delay */
+    WiFi.setTxPower(WIFI_POWER_15dBm);           /* lower current peaks (weak USB supplies) */
     WiFi.setAutoReconnect(true);
     if (wifiSsid.length()) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
     else startAp();
@@ -710,13 +715,20 @@ void setup()
     ep_parser_init(&parsers[LINK_TCP]);
     applyEnable();
 
-    /* The timer interrupt is installed from a task on core 0, so it runs there;
-     * the Arduino loop (USB, parser, homing, MPG) stays on core 1. */
-    xTaskCreatePinnedToCore(startPulseTimer, "pulse", 4096, NULL, configMAX_PRIORITIES - 1, NULL, 0);
-
 #if WIFI_ENABLE
-    setupWifi();
+    /* Safety net: if the last restart was a crash or a power dip, start without Wi-Fi this
+     * time, so the board never restarts in a loop (USB keeps working). Power it off and on
+     * to try Wi-Fi again. */
+    esp_reset_reason_t rr = esp_reset_reason();
+    wifiSafeMode = rr == ESP_RST_BROWNOUT || rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT ||
+                   rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT;
+    if (!wifiSafeMode) setupWifi();     /* Wi-Fi first: its start-up work runs on core 0 */
 #endif
+
+    /* The pulse timer interrupt is installed from a task pinned to core 1, so it runs there.
+     * Core 0 is left to Wi-Fi: Wi-Fi interrupts on the same core as a 200 kHz interrupt
+     * can starve it and trip the interrupt watchdog (restart loop seen in 0.7.0-0.7.2). */
+    xTaskCreatePinnedToCore(startPulseTimer, "pulse", 4096, NULL, configMAX_PRIORITIES - 1, NULL, 1);
 }
 
 void loop()
@@ -730,7 +742,7 @@ void loop()
         }
     }
 #if WIFI_ENABLE
-    pollWifi();
+    if (!wifiSafeMode) pollWifi();
 #endif
 
     uint32_t now = millis();

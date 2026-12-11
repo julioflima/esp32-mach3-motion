@@ -27,6 +27,21 @@ flowchart LR
   PUMP --- LOCK
   PUMP --> Q[("send queue")] --> SER --> USB(("USB"))
   SCAN -.-> SER
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class UPD,CALLS pc
+  class PUMP,SER,SCAN dll
+  class LOCK pwr
+  class Q buf
+  class USB esp
+  style Mach3 fill:#1e3a8a22,stroke:#3b82f6,stroke-width:2px
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 Mach3 calls `Update()` only about 10 times per second. Feeding the ESP32 from `Update()` would need half a second of motion queued ahead of the machine, and Feed Hold or Stop would react that late. The **pump thread** reads the Mach3 trajectory ring every 2 ms, so the queue ahead of the machine can be small (`BufferMs`, default 80 ms; `JogBufferMs`, 40 ms).
@@ -36,6 +51,7 @@ Mach3 calls `Update()` only about 10 times per second. Feeding the ESP32 from `U
 `InitControl` puts Mach3 in external motion mode: `ExternalType = EX_VMS`, `ExTime` = slice length, `ExternalPulseRates` = `MaxStepRate`. Mach3 then writes, for every slice, the steps of each axis in `MainPlanner->Movements[]`.
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#7c3aed','primaryTextColor':'#ffffff','primaryBorderColor':'#c4b5fd','lineColor':'#f59e0b','actorBkg':'#0f766e','actorTextColor':'#ffffff','actorBorder':'#5eead4','signalColor':'#f59e0b','signalTextColor':'#f59e0b','noteBkgColor':'#fde68a','noteTextColor':'#1f2937','noteBorderColor':'#b45309','labelBoxBkgColor':'#1d4ed8','labelTextColor':'#ffffff','loopTextColor':'#f59e0b'}}}%%
 sequenceDiagram
   participant M as Mach3 planner
   participant P as Pump thread
@@ -68,6 +84,7 @@ Every `Update()`:
 ## Homing and probing
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#7c3aed','primaryTextColor':'#ffffff','primaryBorderColor':'#c4b5fd','lineColor':'#f59e0b','actorBkg':'#0f766e','actorTextColor':'#ffffff','actorBorder':'#5eead4','signalColor':'#f59e0b','signalTextColor':'#f59e0b','noteBkgColor':'#fde68a','noteTextColor':'#1f2937','noteBorderColor':'#b45309','labelBoxBkgColor':'#1d4ed8','labelTextColor':'#ffffff','loopTextColor':'#f59e0b'}}}%%
 sequenceDiagram
   participant M as Mach3
   participant P as Plugin

@@ -92,6 +92,7 @@ Mach3 also sees every input through the normal signals and LEDs.
 **Ref All Home** then, for each axis:
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#7c3aed','primaryTextColor':'#ffffff','primaryBorderColor':'#c4b5fd','lineColor':'#f59e0b','actorBkg':'#0f766e','actorTextColor':'#ffffff','actorBorder':'#5eead4','signalColor':'#f59e0b','signalTextColor':'#f59e0b','noteBkgColor':'#fde68a','noteTextColor':'#1f2937','noteBorderColor':'#b45309','labelBoxBkgColor':'#1d4ed8','labelTextColor':'#ffffff','loopTextColor':'#f59e0b'}}}%%
 stateDiagram-v2
   [*] --> Seek: Ref pressed
   Seek: move toward the switch at Speed %

@@ -61,6 +61,7 @@ IO_STATUS I/O flags: `0x01` probe armed, `0x02` probe hit, `0x04` limit trip, `0
 ## Flow control and integrity
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#7c3aed','primaryTextColor':'#ffffff','primaryBorderColor':'#c4b5fd','lineColor':'#f59e0b','actorBkg':'#0f766e','actorTextColor':'#ffffff','actorBorder':'#5eead4','signalColor':'#f59e0b','signalTextColor':'#f59e0b','noteBkgColor':'#fde68a','noteTextColor':'#1f2937','noteBorderColor':'#b45309','labelBoxBkgColor':'#1d4ed8','labelTextColor':'#ffffff','loopTextColor':'#f59e0b'}}}%%
 sequenceDiagram
   participant P as Plugin
   participant E as ESP32

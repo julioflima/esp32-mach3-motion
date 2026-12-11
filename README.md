@@ -4,6 +4,14 @@
 
 Mach3 plugin (Windows DLL) + ESP32 firmware, both open source, with the same features as those boards and a faster, safer motion path.
 
+## About Mach3
+
+[Mach3](https://www.machsupport.com/software/mach3/) is the Windows CNC control software from **ArtSoft / Newfangled Solutions**. It reads G-code, plans the tool path and drives the machine; on its own it only talks to a PC parallel port. Motion controller plugins such as this one let Mach3 drive the motors over USB instead.
+
+- Official page and download: https://www.machsupport.com/software/mach3/
+- Install and configuration manual: https://www.machsupport.com/ftp/Docs/Mach3Mill_Install_Config.pdf
+- Mach3 is a commercial product (demo mode limited to 500 lines of G-code until licensed). This project is not affiliated with ArtSoft.
+
 ## Downloads
 
 | File | What it is |
@@ -50,6 +58,23 @@ flowchart LR
   C0 --> DRV["Stepper drivers<br/>STEP / DIR / ENABLE"]
   C0 --> OUT["OUT1-OUT4<br/>spindle PWM"]
   SW["Switches<br/>limits, home, E-stop, probe"] --> C0
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class M3 pc
+  class DLL dll
+  class C1,C0 esp
+  class BUF buf
+  class DRV,OUT out
+  class SW inp
+  style PC fill:#1e3a8a22,stroke:#3b82f6,stroke-width:2px
+  style ESP fill:#0f766e22,stroke:#14b8a6,stroke-width:2px
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 1. **Mach3** plans the path and, in the external motion mode `EX_VMS`, hands out how many steps each axis must make in each time slice.

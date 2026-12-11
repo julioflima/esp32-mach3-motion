@@ -43,6 +43,24 @@ flowchart TB
     TICK --> GPIO["GPIO set/clear registers<br/>(ENABLE and outputs off on E-stop)"]
   end
   RING --> TICK
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class RX,H,ST esp
+  class RING buf
+  class HOME,MPG inp
+  class OUTS out
+  class IN inp
+  class TICK dll
+  class GPIO out
+  style Core1 fill:#0f766e22,stroke:#14b8a6,stroke-width:2px
+  style Core0 fill:#7c3aed22,stroke:#8b5cf6,stroke-width:2px
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 - The **pulse interrupt** is installed from a task pinned to **core 0**, so it runs there alone. USB, parsing, homing, the MPG and the status reports run on **core 1** and can never delay a pulse.

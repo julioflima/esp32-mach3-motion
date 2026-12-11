@@ -35,6 +35,20 @@ flowchart LR
   ESP --> OPO["PC817 + ULN2003<br/>OUT1-OUT4"] --> REL["Relays, valves<br/>24 V side"]
   ESP -- "PWM 3.3 V" --> CONV["PWM to 0-10 V<br/>converter"] --> VFD["Spindle VFD<br/>AVI / ACM"]
   MPG["MPG handwheel"] -- "A/B 3.3 V" --> ESP
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class PC pc
+  class ESP esp
+  class BUF,OPI,OPO,CONV buf
+  class DRV,REL,VFD out
+  class SW,MPG inp
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 ## Three separate grounds
@@ -61,6 +75,19 @@ flowchart LR
   H --> O["74HCT245 output"]
   P5["+5 V"] --> DP["Driver PUL+ / DIR+ / ENA+"]
   O --> DM["Driver PUL- / DIR- / ENA-"]
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class G esp
+  class H,O buf
+  class P5 pwr
+  class DP,DM out
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 This is the *common anode* wiring: the driver optocoupler turns on when the buffer output is **low**. The firmware idles low and pulses high, so tick **Low Active** for Step and Dir in Mach3 *Ports and Pins > Motor Outputs* (the plugin sends that inversion to the ESP32). With *common cathode* wiring (PUL- to GND, PUL+ to the buffer) leave it unticked.
@@ -84,6 +111,20 @@ flowchart LR
   V24["+24 V"] --> R1["R1 2.2k"] --> LED["PC817 LED"] --> IN["INx terminal"] --> S["switch / NPN sensor"] --> DCM["DCM"]
   V33["+3.3 V"] --> R2["R2 10k"] --> GP["ESP32 GPIO34-39"]
   GP --> CE["PC817 transistor<br/>collector -> emitter"] --> GND["ESP32 GND"]
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class V24,V33 pwr
+  class R1,R2,LED,CE buf
+  class IN,S inp
+  class GP esp
+  class DCM,GND gnd
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 The GPIO reads **low** when the switch is closed; the firmware treats that as *input on*. Normally closed switches (recommended for limits and E-stop) are handled by ticking **Active Low** for that signal in Mach3. NPN inductive sensors connect like a switch (output to INx, 0 V to DCM).
@@ -108,6 +149,20 @@ The GPIO is high when the output is on. Two ways to connect it:
 flowchart LR
   GP["ESP32 GPIO"] --> R3["R3 1k"] --> LED["PC817 LED"] --> G["ESP32 GND"]
   V24["+24 V"] --> COIL["relay coil<br/>(+ 1N4007)"] --> OUT["OUTx terminal"] --> CE["PC817 transistor<br/>collector -> emitter"] --> DCM["DCM"]
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class GP esp
+  class R3,LED,CE buf
+  class V24 pwr
+  class COIL,OUT out
+  class G,DCM gnd
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 For loads above 30 mA, let the optocoupler drive a ULN2003 channel or a logic-level MOSFET on the 24 V side. All outputs are switched off inside the pulse interrupt on any E-stop.
@@ -123,6 +178,20 @@ flowchart LR
   P24["+12..24 V"] --> PWR["converter<br/>power"]
   OUT["converter output<br/>0-10 V = AVI"] --> VAVI["VFD analog input<br/>(AVI / VI / FIV)"]
   OGND["converter output ground<br/>= ACM"] --> VACM["VFD analog common<br/>(ACM / GND / FC)"]
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class G33 esp
+  class IN,PWR,OUT buf
+  class P24 pwr
+  class VAVI out
+  class GND,INGND,OGND,VACM gnd
+  linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
 

@@ -38,7 +38,7 @@ static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
     if (!SetCommState(h, &dcb)) { CloseHandle(h); return INVALID_HANDLE_VALUE; }
     COMMTIMEOUTS to = {0};
     to.ReadIntervalTimeout = 2;
-    to.ReadTotalTimeoutConstant = readTimeoutMs;
+    to.ReadTotalTimeoutConstant = readTimeoutMs;   // the serial thread wakes at least this often
     to.WriteTotalTimeoutConstant = 100;
     SetCommTimeouts(h, &to);
     SetupComm(h, 8192, 8192);
@@ -104,7 +104,7 @@ int SerialLink::ListPorts(char ports[][32], int max)
 bool SerialLink::Open(const char *port, DWORD baud)
 {
     Close();
-    m_h = OpenComRaw(port, baud, 5);   // reads return within ~5 ms
+    m_h = OpenComRaw(port, baud, 1);   // reads return within ~1 ms: low latency for acks and credit
     if (m_h == INVALID_HANDLE_VALUE) return false;
 
     ep_parser_init(&m_parser);
@@ -309,6 +309,7 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
                 m_io.homePos = (int32_t)ep_get32(b + 10);
                 for (int a = 0; a < EP_MAX_AXES; a++)
                     m_io.probePos[a] = (a < ax) ? (int32_t)ep_get32(b + EP_IO_STATUS_HDR + 1 + 4 * a) : 0;
+                if (m_parser.len >= EP_IO_STATUS_LEN(ax) + 2) m_io.tickHz = ep_get16(b + EP_IO_STATUS_LEN(ax)) * 100u;
                 m_io.tick = GetTickCount();
                 LeaveCriticalSection(&m_cs);
                 continue;

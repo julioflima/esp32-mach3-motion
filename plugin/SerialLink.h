@@ -30,6 +30,7 @@ struct IoStatus {
     int32_t  mpg = 0;             // MPG encoder count (4 per encoder cycle)
     int32_t  homePos = 0;         // latched position where the home switch opened
     int32_t  probePos[EP_MAX_AXES] = {0};
+    uint32_t tickHz = 0;          // ESP32 pulse interrupt rate (0 = not reported)
     DWORD    tick = 0;
 };
 

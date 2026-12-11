@@ -5,9 +5,9 @@
  * microseconds (default 4000 us = the plugin's ExTime).
  * A timer interrupt at MC_TICK_HZ calls mc_tick(); inside each slice the
  * steps are spread with a centered DDA (Bresenham), so that:
- *   - a STEP pulse lasts exactly 1 tick (10 us at 100 kHz);
+ *   - a STEP pulse lasts exactly 1 tick (5 us at 200 kHz, 10 us at 100 kHz);
  *   - two steps are never back to back (max ticksPerSlice/2 - 1 steps per
- *     slice, i.e. ~49.7 kHz per axis);
+ *     slice, i.e. ~99.7 kHz per axis at 200 kHz, ~49.7 kHz at 100 kHz);
  *   - the first step of a slice comes >= 1 tick after a DIR change and the
  *     last one ends >= 1 tick before the next change (DIR setup/hold).
  * Steps above the per-slice limit are carried over to the next slice.
@@ -27,7 +27,9 @@
 
 #define MC_AXES     6               /* max axes (Mach3 has 6)        */
 #define MC_RING     1024            /* slices in the buffer (~4 s with 4 ms slices) */
-#define MC_TICK_HZ  100000UL        /* interrupt frequency        */
+#ifndef MC_TICK_HZ
+#define MC_TICK_HZ  100000UL        /* interrupt frequency (the firmware uses 200 kHz) */
+#endif
 
 typedef struct { int16_t d[MC_AXES]; } mc_slice;
 
@@ -59,7 +61,7 @@ typedef struct {
     uint8_t  inInvert;               /* bit=1: input is active when its raw bit is 0 */
     uint8_t  estopMask;              /* inputs that act as E-stop (level)          */
     uint8_t  limitMask;              /* inputs that act as limits (edge while moving) */
-    uint8_t  debounce;               /* ticks a change must last (1 tick = 10 us)  */
+    uint8_t  debounce;               /* ticks a change must last                   */
     uint8_t  inCnt[8];
     volatile uint8_t inRaw;          /* last raw sample                            */
     volatile uint8_t inStable;       /* debounced, logical (1 = active)            */

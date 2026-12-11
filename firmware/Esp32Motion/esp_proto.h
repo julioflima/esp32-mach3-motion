@@ -31,7 +31,7 @@ enum {
     EP_SETPOS = 0x06,  /* u8 N, N x i32: sets the position counters (e.g. after homing)  */
     EP_HELLO  = 0x07,  /* (empty) handshake, the ESP32 answers with STATUS_REPLY         */
     /* I/O extension (firmware >= 0.6.0; older firmware ignores these frames): */
-    EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 debounceTicks,
+    EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 filter (10 us units),
                           u16 pwmHz                                                       */
     EP_OUTPUTS = 0x09, /* u8 outBits (OUT1 = bit0), u16 spindle duty in 1/1000            */
     EP_PROBE   = 0x0A, /* u8 arm (1/0), u8 inputIndex (0..3)                              */
@@ -45,7 +45,7 @@ enum {
     EP_STATUS_REPLY = 0x82, /* u16 free, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
     EP_IO_STATUS    = 0x83  /* u8 inputs (logical, after invert), u8 inputsRaw, u8 outBits,
                                u8 ioFlags, u8 homeState, u8 homeMotor, i32 mpgCount, i32 homePos,
-                               u8 N, N x i32 probePos                                      */
+                               u8 N, N x i32 probePos, u16 tick rate in units of 100 Hz    */
 };
 #define EP_IO_STATUS_HDR 14     /* bytes before N */
 #define EP_IO_STATUS_LEN(axes) (EP_IO_STATUS_HDR + 1 + 4 * (axes))

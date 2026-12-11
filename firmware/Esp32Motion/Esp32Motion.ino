@@ -13,6 +13,13 @@
  * Board: ESP32 DevKit (ESP32-WROOM-32) | Arduino IDE, "esp32" core 3.x or newer (built with 4.0.0)
  * Pin map: see the README (diagram) or the table below.
  *
+ * Performance (vs. the usual Mach3 USB boards):
+ *  - the pulse interrupt runs at 200 kHz on its own CPU core (core 0); USB, parsing,
+ *    homing and the MPG run on core 1, so communication never delays a pulse;
+ *  - up to ~99.7 kHz per axis on all 4 axes at once, 5 us STEP pulses, >= 5 us DIR setup
+ *    (set TICK_HZ to 100000 for drivers that need 10 us pulses: ~49.7 kHz per axis);
+ *  - 1024-slice buffer, inputs sampled every 5 us.
+ *
  * Safety:
  *  - watchdog INSIDE the interrupt: 150 ms without a valid frame from the PC -> E-stop;
  *  - every motion packet carries a sequence number: if one is missing -> E-stop;
@@ -25,6 +32,8 @@
 #include "soc/gpio_struct.h"
 #include "driver/pulse_cnt.h"
 
+#define TICK_HZ     200000UL   /* pulse interrupt rate: STEP pulse = 1 tick (5 us) */
+#define MC_TICK_HZ  TICK_HZ
 #define MC_ISR_ATTR IRAM_ATTR
 #include "esp_proto.h"
 #include "motion_core.h"
@@ -151,7 +160,7 @@ static void applyOutputs()
 
 static void sendStatus()
 {
-    uint8_t p[EP_IO_STATUS_LEN(MC_AXES)], f[EP_IO_STATUS_LEN(MC_AXES) + 4];
+    uint8_t p[EP_IO_STATUS_LEN(MC_AXES) + 2], f[EP_IO_STATUS_LEN(MC_AXES) + 6];
     uint8_t flags = pendingFlags | estopReason;
     if (mc.wdTripped) flags |= EPF_WATCHDOG;
     if (mc.ioFlags)  flags |= EPF_INPUT;
@@ -178,7 +187,8 @@ static void sendStatus()
     ep_put32(p + 10, (uint32_t)home.pos);
     p[EP_IO_STATUS_HDR] = NUM_MOTORS;
     for (int a = 0; a < NUM_MOTORS; a++) ep_put32(p + EP_IO_STATUS_HDR + 1 + 4 * a, (uint32_t)mc.probePos[a]);
-    n = ep_build(f, EP_IO_STATUS, p, EP_IO_STATUS_LEN(NUM_MOTORS));
+    ep_put16(p + EP_IO_STATUS_LEN(NUM_MOTORS), (uint16_t)(MC_TICK_HZ / 100));   /* tells the plugin the max step rate */
+    n = ep_build(f, EP_IO_STATUS, p, EP_IO_STATUS_LEN(NUM_MOTORS) + 2);
     Serial.write(f, n);
 
     pendingFlags = 0;
@@ -362,7 +372,8 @@ static void handleFrame()
             mc.inInvert  = b[0] & 0x0F;
             mc.estopMask = b[1] & 0x0F;
             mc.limitMask = b[2] & 0x0F;
-            mc.debounce  = b[3] ? b[3] : 1;
+            uint32_t t = (uint32_t)(b[3] ? b[3] : 1) * (MC_TICK_HZ / 100000UL);   /* 10 us units -> ticks */
+            mc.debounce  = (uint8_t)(t > 255 ? 255 : t);
             uint16_t hz = ep_get16(b + 4);
             if (hz >= 50 && hz <= 20000 && hz != pwmHz) {
                 pwmHz = hz;
@@ -419,6 +430,14 @@ static void handleFrame()
 }
 
 /* ------------ setup / loop ------------ */
+static void startPulseTimer(void *)
+{
+    timer = timerBegin(1000000);                          /* 1 MHz base */
+    timerAttachInterrupt(timer, &onTimer);
+    timerAlarm(timer, 1000000UL / MC_TICK_HZ, true, 0);   /* every 5 us */
+    vTaskDelete(NULL);
+}
+
 void setup()
 {
     Serial.setRxBufferSize(4096);
@@ -449,9 +468,9 @@ void setup()
     ep_parser_init(&parser);
     applyEnable();
 
-    timer = timerBegin(1000000);                          /* 1 MHz base */
-    timerAttachInterrupt(timer, &onTimer);
-    timerAlarm(timer, 1000000UL / MC_TICK_HZ, true, 0);   /* every 10 us */
+    /* The timer interrupt is installed from a task on core 0, so it runs there;
+     * the Arduino loop (USB, parser, homing, MPG) stays on core 1. */
+    xTaskCreatePinnedToCore(startPulseTimer, "pulse", 4096, NULL, configMAX_PRIORITIES - 1, NULL, 0);
 }
 
 void loop()

@@ -184,7 +184,7 @@ int main(void)
         s.limitMask = 0x01;
         TICKS(10, 0x01);                          /* sitting on the switch, idle */
         for (int i = 0; i < 20; i++) push2(-150, 0);
-        TICKS(20 * 400, 0x01);                    /* jog off while it is still pressed */
+        TICKS(20 * s.ticksPerSlice, 0x01);       /* jog off while it is still pressed */
         CHECK(!s.estop && s.pos[0] == -3000, "could not jog off an active limit (estop=%d pos=%d)", s.estop, (int)s.pos[0]);
         printf("ok  limits: edge while moving stops; jogging off an active switch works\n");
 

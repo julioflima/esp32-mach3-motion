@@ -14,6 +14,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mmsystem.h>        // timeBeginPeriod
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,10 +32,17 @@
 #include <stdarg.h>
 
 #define PLUGIN_NAME   "ESP32-Motion-v0.6.0"
-#define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0.004 s
-#define MAX_PULSE_HZ  45000      // ESP32 limit: (400 ticks/2 - 1) steps per 4 ms ~ 49.7 kHz
-#define GCODE_AHEAD   125        // slices ahead (PC + ESP32) during G-code = 0.5 s
-#define JOG_AHEAD     50         // slices ahead during jog = 0.2 s (stop latency)
+// Timing (from Esp32Motion.ini, see LoadSettings):
+//   SliceMs      Mach3 time slice (ExTime): 1, 2 or 4 ms. Shorter = finer path, more USB traffic.
+//   BufferMs     motion kept ahead of the machine during G-code. A dedicated thread feeds the
+//                ESP32 every 2 ms, so this can be small: it is the delay of Feed Hold / Stop.
+//   JogBufferMs  the same while jogging (how long a motor keeps going after the key is released).
+//   MaxStepRate  steps/s per axis reported to Mach3 (firmware at 200 kHz: up to ~99 kHz).
+static double   SLICE_S       = 0.004;
+static uint16_t g_sliceUs     = 4000;
+static double   MAX_PULSE_HZ  = 95000;
+static int      GCODE_AHEAD   = 20;     // slices
+static int      JOG_AHEAD     = 10;     // slices
 
 // ---------------------------------------------------------------------------------
 // Pointers and functions handed to the plugin by Mach3
@@ -73,6 +81,10 @@ struct Settings {
     int   enableInv = 1;          // ENABLE active low (default for most drivers)
     int   pwmHz     = 1000;       // spindle PWM frequency (match the 0-10 V converter)
     int   filterUs  = 30;         // input filter: a change must last this long (10 us steps)
+    int   sliceMs   = 4;
+    int   bufferMs  = 80;
+    int   jogBufferMs = 40;
+    int   maxRate   = 95000;
 };
 static Settings g_cfg;
 static char     g_iniPath[MAX_PATH];
@@ -99,6 +111,10 @@ static void LoadSettings()
         WritePrivateProfileStringA("ESP32", "EnableInverted", "1", g_iniPath);
         WritePrivateProfileStringA("ESP32", "SpindlePwmHz", "1000", g_iniPath);
         WritePrivateProfileStringA("ESP32", "InputFilterUs", "30", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "SliceMs", "4", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "BufferMs", "80", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "JogBufferMs", "40", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "MaxStepRate", "95000", g_iniPath);
     }
     GetPrivateProfileStringA("ESP32", "Port", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
     GetPrivateProfileStringA("ESP32", "LastPort", "", g_cfg.lastPort, sizeof(g_cfg.lastPort), g_iniPath);
@@ -120,6 +136,24 @@ static void LoadSettings()
     if (g_cfg.pwmHz > 20000) g_cfg.pwmHz = 20000;
     if (g_cfg.filterUs < 10) g_cfg.filterUs = 10;
     if (g_cfg.filterUs > 2550) g_cfg.filterUs = 2550;
+    g_cfg.sliceMs     = GetPrivateProfileIntA("ESP32", "SliceMs", 4, g_iniPath);
+    g_cfg.bufferMs    = GetPrivateProfileIntA("ESP32", "BufferMs", 80, g_iniPath);
+    g_cfg.jogBufferMs = GetPrivateProfileIntA("ESP32", "JogBufferMs", 40, g_iniPath);
+    g_cfg.maxRate     = GetPrivateProfileIntA("ESP32", "MaxStepRate", 95000, g_iniPath);
+    if (g_cfg.sliceMs != 1 && g_cfg.sliceMs != 2) g_cfg.sliceMs = 4;
+    if (g_cfg.bufferMs < 20) g_cfg.bufferMs = 20;
+    if (g_cfg.bufferMs > 2000) g_cfg.bufferMs = 2000;
+    if (g_cfg.jogBufferMs < 10) g_cfg.jogBufferMs = 10;
+    if (g_cfg.jogBufferMs > 500) g_cfg.jogBufferMs = 500;
+    if (g_cfg.maxRate < 1000) g_cfg.maxRate = 1000;
+    if (g_cfg.maxRate > 99000) g_cfg.maxRate = 99000;
+
+    // derived timing
+    g_sliceUs   = (uint16_t)(g_cfg.sliceMs * 1000);
+    SLICE_S     = g_cfg.sliceMs / 1000.0;
+    GCODE_AHEAD = (g_cfg.bufferMs + g_cfg.sliceMs - 1) / g_cfg.sliceMs;
+    JOG_AHEAD   = (g_cfg.jogBufferMs + g_cfg.sliceMs - 1) / g_cfg.sliceMs;
+    MAX_PULSE_HZ = g_cfg.maxRate;
 }
 
 // ---------------------------------------------------------------------------------
@@ -127,6 +161,13 @@ static void LoadSettings()
 // ---------------------------------------------------------------------------------
 static SerialLink g_link;
 static bool   g_ready = false;
+
+// One lock for all plugin state: Mach3 calls (Update, Jog, Home, ...) and the pump thread.
+// Re-entrant on the same thread, so Mach3 calling back into the plugin is safe.
+static CRITICAL_SECTION g_mx;
+struct Lock { Lock() { EnterCriticalSection(&g_mx); } ~Lock() { LeaveCriticalSection(&g_mx); } };
+static HANDLE g_pumpThread = NULL;
+static volatile bool g_pumpStop = false;
 static bool   g_wasEstop = true;
 static bool   g_linkOk = false;
 static DWORD  g_lastOpenTry = 0;
@@ -195,6 +236,20 @@ static void SetMachError(MsgId id, ...)
         _snprintf_s(c, sizeof(c), _TRUNCATE, "(%s)", buf);   // G-code comment = status bar message
         Code(c);
     }
+}
+
+// Highest step rate the connected ESP32 can produce with the current slice length.
+static double DeviceMaxRate()
+{
+    IoStatus io = g_link.Io();
+    double r = MAX_PULSE_HZ;
+    if (io.tickHz) {
+        double dev = ((io.tickHz * SLICE_S) / 2.0 - 1.0) / SLICE_S;
+        if (dev < r) r = dev;
+    } else if (r > 45000) {
+        r = 45000;                     // firmware before 0.6.0 runs at 100 kHz
+    }
+    return r;
 }
 
 static int MotorOfMachAxis(int machAxis)
@@ -358,7 +413,7 @@ static void SendConfigAndSync()
         if (Engine->Axis[g_cfg.axis[m]].StepNegate) stepInv |= (uint8_t)(1 << m);
         if (Engine->Axis[g_cfg.axis[m]].DirNegate)  dirInv  |= (uint8_t)(1 << m);
     }
-    g_link.SendConfig(stepInv, dirInv, (uint8_t)g_cfg.enableInv, EP_DEFAULT_SLICE_US);
+    g_link.SendConfig(stepInv, dirInv, (uint8_t)g_cfg.enableInv, g_sliceUs);
     SendIoCfg();
     int32_t p[EP_MAX_AXES];
     CurrentMachPos(p);
@@ -632,6 +687,29 @@ static void HandleSequences()
 }
 
 // ---------------------------------------------------------------------------------
+// Pump thread: feeds Mach3 slices and jog slices to the ESP32 every 2 ms. Mach3 only
+// calls Update() ~10 times per second; with this thread the buffer ahead of the machine
+// can be a few tens of ms instead of half a second, so Feed Hold, Stop and jog react
+// almost like the parallel port.
+// ---------------------------------------------------------------------------------
+static DWORD WINAPI PumpThread(LPVOID)
+{
+    timeBeginPeriod(1);
+    while (!g_pumpStop) {
+        {
+            Lock lock;
+            if (g_ready && Engine && !Engine->EStop && g_link.Connected() && !g_home.run) {
+                PumpGcode();
+                PumpJog();
+            }
+        }
+        Sleep(2);
+    }
+    timeEndPeriod(1);
+    return 0;
+}
+
+// ---------------------------------------------------------------------------------
 // Mach3 entry points
 // ---------------------------------------------------------------------------------
 extern "C" {
@@ -652,6 +730,7 @@ __declspec(dllexport) bool InitControl(void *oEngine, void *oSetup, void *oMainP
     MachView    = (_CMach4View *)oView;
 
     // We are an external motion controller (replaces the parallel port).
+    LoadSettings();                       // slice length and max step rate come from the .ini
     MachView->m_PrinterOn       = false;
     MainPlanner->ExBufferHi     = 450;
     MainPlanner->ExTime         = SLICE_S;
@@ -668,9 +747,17 @@ __declspec(dllexport) char *SetProName(LPCSTR name)
 
 __declspec(dllexport) void PostInitControl()
 {
-    LoadSettings();
-    g_ready = true;
-    TryOpenLink();
+    {
+        Lock lock;
+        LoadSettings();
+        g_ready = true;
+        TryOpenLink();
+    }
+    g_pumpStop = false;
+    if (!g_pumpThread) {
+        g_pumpThread = CreateThread(NULL, 0, PumpThread, NULL, 0, NULL);
+        if (g_pumpThread) SetThreadPriority(g_pumpThread, THREAD_PRIORITY_HIGHEST);
+    }
 }
 
 __declspec(dllexport) void Config()
@@ -698,6 +785,9 @@ __declspec(dllexport) void Config()
 
 __declspec(dllexport) void StopPlug()
 {
+    g_pumpStop = true;
+    if (g_pumpThread) { WaitForSingleObject(g_pumpThread, 1000); CloseHandle(g_pumpThread); g_pumpThread = NULL; }
+    Lock lock;
     g_ready = false;
     if (g_link.IsOpen()) { g_link.SendEnable(false); Sleep(20); }
     g_link.Close();
@@ -706,6 +796,7 @@ __declspec(dllexport) void StopPlug()
 // Called ~10 times per second by Mach3
 __declspec(dllexport) void Update()
 {
+    Lock lock;
     if (!g_ready) return;
     TryOpenLink();
 
@@ -764,6 +855,7 @@ __declspec(dllexport) void Notify(int id) { (void)id; }
 
 __declspec(dllexport) void DoDwell(double time)
 {
+    Lock lock;
     if (!MainPlanner->DwellMilli) time *= 1000.0;
     g_dwellStart = GetTickCount();
     g_dwellMs = (DWORD)time;
@@ -774,6 +866,7 @@ __declspec(dllexport) void DoDwell(double time)
 // Mach3 RESET button (also called after configuration changes)
 __declspec(dllexport) void Reset()
 {
+    Lock lock;
     LoadSettings();
     ResetMotionState();
     if (!g_link.IsOpen()) { g_lastOpenTry = 0; TryOpenLink(); }
@@ -788,6 +881,7 @@ __declspec(dllexport) void Reset()
 
 __declspec(dllexport) void JogOn(short axis, short dir, double speed)
 {
+    Lock lock;
     if (Engine->OffLine || Engine->EStop) return;
     // never mix jog with a running G-code program
     if (Engine->TrajHead != Engine->TrajIndex || g_waitGcodeIdle) return;
@@ -801,7 +895,7 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
     else if (!(MachView->m_ShiftState && *MachView->m_ShiftState)) feed = feed * _setup->JogPercent / 100.0;
     double vmax = feed * MainPlanner->StepsPerAxis[axis];
     double acc  = MainPlanner->Acceleration[axis] * MainPlanner->StepsPerAxis[axis];
-    if (vmax > MAX_PULSE_HZ) vmax = MAX_PULSE_HZ;
+    if (vmax > DeviceMaxRate()) vmax = DeviceMaxRate();
     if (vmax < 0) vmax = -vmax;
     if (acc <= 0) acc = vmax * 4;
     int sign = (dir == 0) ? 1 : -1;
@@ -839,6 +933,7 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
 // Arrow released: only that axis motor decelerates. Invalid axis -> stop all.
 __declspec(dllexport) void JogOff(short axis)
 {
+    Lock lock;
     int motor = (axis >= 0 && axis < 6) ? MotorOfMachAxis(axis) : -1;
     for (int m = 0; m < g_n; m++) {
         if (motor >= 0 && m != motor) continue;
@@ -853,6 +948,7 @@ __declspec(dllexport) void JogOff(short axis)
 // Zeroes the counters of the axes flagged in flags (bit0 = X ...)
 __declspec(dllexport) void Purge(short flags)
 {
+    Lock lock;
     int32_t p[EP_MAX_AXES];
     CurrentMachPos(p);
     for (int m = 0; m < g_n; m++) if (flags & (1 << g_cfg.axis[m])) p[m] = 0;
@@ -862,6 +958,7 @@ __declspec(dllexport) void Purge(short flags)
 // G31: arm the ESP32 probe latch, then let Mach3 run the probing move.
 __declspec(dllexport) void Probe()
 {
+    Lock lock;
     int in = InputOf(DIGITIZE);
     if (in >= 0 && g_link.Io().valid) g_link.SendProbe(true, (uint8_t)in);
     else SetMachError(MSG_NO_PROBE_INPUT);
@@ -874,13 +971,14 @@ __declspec(dllexport) void Probe()
 // position where it opens. Without a switch, "Ref" just sets the reference position.
 __declspec(dllexport) void Home(short axis)
 {
+    Lock lock;
     int motor = (axis >= 0 && axis < 6) ? MotorOfMachAxis(axis) : -1;
     int in = (axis >= 0 && axis < 6) ? InputOf(axis * 3 + 2) : -1;     // XHOME, YHOME, ...
     if (motor >= 0 && in >= 0 && g_link.Io().valid && !Engine->EStop) {
         double spu = MainPlanner->StepsPerAxis[axis];
         double fast = MainPlanner->Velocities[axis] * MainPlanner->RefSpeed[axis] / 100.0 * spu;
         if (fast < 0) fast = -fast;
-        if (fast > MAX_PULSE_HZ) fast = MAX_PULSE_HZ;
+        if (fast > DeviceMaxRate()) fast = DeviceMaxRate();
         if (fast < 10) fast = 10;
         double slow = fast / 10.0;
         if (slow < 5) slow = 5;
@@ -913,4 +1011,8 @@ __declspec(dllexport) void Home(short axis)
 
 } // extern "C"
 
-BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID) { return TRUE; }
+BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
+{
+    if (reason == DLL_PROCESS_ATTACH) InitializeCriticalSection(&g_mx);
+    return TRUE;
+}

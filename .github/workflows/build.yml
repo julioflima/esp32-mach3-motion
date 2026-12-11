@@ -34,8 +34,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Pulse generator and protocol tests
         run: |
-          gcc -O2 -Wall -Wextra -o host_test tests/host_test.c
-          ./host_test
+          gcc -O2 -Wall -Wextra -o host_test tests/host_test.c && ./host_test
+          gcc -O2 -Wall -Wextra -DMC_TICK_HZ=200000UL -o host_test200 tests/host_test.c && ./host_test200
 
   plugin:
     runs-on: windows-2022

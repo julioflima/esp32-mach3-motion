@@ -184,7 +184,7 @@ int SerialLink::ListPorts(char ports[][32], int max)
     return count;
 }
 
-int SerialLink::Discover(char ports[][32], int max, DWORD timeoutMs)
+int SerialLink::Discover(FoundEsp *out, int max, DWORD timeoutMs)
 {
     if (!NetInit()) return 0;
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -214,12 +214,21 @@ int SerialLink::Discover(char ports[][32], int max, DWORD timeoutMs)
         if (n <= 0) continue;
         a[n] = 0;
         if (strncmp(a, EP_DISCOVER_REPLY " ", strlen(EP_DISCOVER_REPLY) + 1) != 0) continue;
-        char ip[32], name[32];
+        char ip[32];
         inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
-        _snprintf_s(name, sizeof(name), _TRUNCATE, "TCP:%s", ip);
+        FoundEsp f = {};
+        _snprintf_s(f.port, sizeof(f.port), _TRUNCATE, "TCP:%s", ip);
+        // "ESP32MOTION <name> <version> <chip> <free|busy> <paired or ->" (older firmware: name and version only)
+        char name[32] = "", ver[16] = "", chip[8] = "", state[8] = "", paired[32] = "";
+        sscanf_s(a + strlen(EP_DISCOVER_REPLY) + 1, "%31s %15s %7s %7s %31s", name, (unsigned)sizeof(name),
+                 ver, (unsigned)sizeof(ver), chip, (unsigned)sizeof(chip), state, (unsigned)sizeof(state), paired, (unsigned)sizeof(paired));
+        strncpy_s(f.name, name, _TRUNCATE);
+        strncpy_s(f.chip, chip, _TRUNCATE);
+        f.busy = _stricmp(state, "busy") == 0;
+        if (strcmp(paired, "-") != 0) strncpy_s(f.paired, paired, _TRUNCATE);
         bool dup = false;
-        for (int k = 0; k < count; k++) if (_stricmp(ports[k], name) == 0) dup = true;
-        if (!dup) strcpy_s(ports[count++], 32, name);
+        for (int k = 0; k < count; k++) if (_stricmp(out[k].port, f.port) == 0) dup = true;
+        if (!dup) out[count++] = f;
     }
     closesocket(s);
     return count;
@@ -263,8 +272,34 @@ bool SerialLink::Open(const char *port, DWORD baud)
     m_thread = CreateThread(NULL, 0, ThreadProc, this, 0, NULL);
     SetThreadPriority(m_thread, THREAD_PRIORITY_TIME_CRITICAL);
 
-    WriteFrame(EP_HELLO, NULL, 0);
+    SendHello();
     return true;
+}
+
+void SerialLink::SendHello()
+{
+    uint8_t p[1 + EP_ID_MAX];
+    uint8_t n = (uint8_t)strlen(m_clientId);
+    p[0] = n;
+    memcpy(p + 1, m_clientId, n);
+    WriteFrame(EP_HELLO, p, (uint8_t)(1 + n));
+}
+
+void SerialLink::SendPair(const char *id)
+{
+    uint8_t p[1 + EP_ID_MAX];
+    uint8_t n = (uint8_t)strnlen(id, EP_ID_MAX);
+    p[0] = n;
+    memcpy(p + 1, id, n);
+    WriteFrame(EP_PAIR, p, (uint8_t)(1 + n));
+}
+
+EspInfo SerialLink::Info()
+{
+    EnterCriticalSection(&m_cs);
+    EspInfo i = m_info;
+    LeaveCriticalSection(&m_cs);
+    return i;
 }
 
 void SerialLink::Close()
@@ -281,6 +316,7 @@ void SerialLink::Close()
     EnterCriticalSection(&m_cs);
     m_status = EspStatus();
     m_io = IoStatus();
+    m_info = EspInfo();
     m_q.clear();
     LeaveCriticalSection(&m_cs);
 }
@@ -447,6 +483,30 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
         ep_push(&m_parser, buf[i]);
         int r;
         while ((r = ep_poll(&m_parser)) != 0) {
+            if (r == 1 && m_parser.type == EP_INFO) {
+                const uint8_t *b = m_parser.buf;
+                int len = m_parser.len, k = 0;
+                EspInfo inf;
+                char *dst[3] = { inf.chip, inf.name, inf.paired };
+                size_t cap[3] = { sizeof(inf.chip), sizeof(inf.name), sizeof(inf.paired) };
+                bool ok = true;
+                for (int f = 0; f < 3 && ok; f++) {
+                    if (k >= len) { ok = false; break; }
+                    int n = b[k++];
+                    if (k + n > len) { ok = false; break; }
+                    int c = n < (int)cap[f] - 1 ? n : (int)cap[f] - 1;
+                    memcpy(dst[f], b + k, c);
+                    dst[f][c] = 0;
+                    k += n;
+                }
+                if (ok) {
+                    inf.valid = true;
+                    EnterCriticalSection(&m_cs);
+                    m_info = inf;
+                    LeaveCriticalSection(&m_cs);
+                }
+                continue;
+            }
             if (r == 1 && m_parser.type == EP_IO_STATUS && m_parser.len >= EP_IO_STATUS_HDR + 1) {
                 const uint8_t *b = m_parser.buf;
                 int ax = b[EP_IO_STATUS_HDR];

@@ -29,20 +29,26 @@ enum {
     EP_ENABLE = 0x04,  /* u8 on: 1 = enable, 0 = disable (1 also clears E-stop)          */
     EP_CONFIG = 0x05,  /* u8 stepInv, u8 dirInv, u8 enInv, u16 sliceUs                     */
     EP_SETPOS = 0x06,  /* u8 N, N x i32: sets the position counters (e.g. after homing)  */
-    EP_HELLO  = 0x07,  /* (empty) handshake, the ESP32 answers with STATUS_REPLY         */
+    EP_HELLO  = 0x07,  /* handshake, the ESP32 answers with STATUS_REPLY (+ IO_STATUS, INFO).
+                          Payload (optional, >= 0.8.0): u8 idLen, idLen chars = Mach3 ID   */
     /* I/O extension (firmware >= 0.6.0; older firmware ignores these frames): */
     EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 filter (10 us units),
                           u16 pwmHz                                                       */
     EP_OUTPUTS = 0x09, /* u8 outBits (OUT1 = bit0), u16 spindle duty in 1/1000            */
     EP_PROBE   = 0x0A, /* u8 arm (1/0), u8 inputIndex (0..3)                              */
-    EP_HOME    = 0x0B  /* u8 motor (0xFF = abort), i8 dir (+1/-1), u8 inputIndex,
+    EP_HOME    = 0x0B,  /* u8 motor (0xFF = abort), i8 dir (+1/-1), u8 inputIndex,
                           u16 fastRate, u16 slowRate (steps/s), u32 accel (steps/s^2),
                           u32 maxTravel (steps)                                            */
+    /* Pairing (firmware >= 0.8.0): accepted ONLY over USB, only while the motors are stopped */
+    EP_PAIR    = 0x0C  /* u8 idLen, idLen chars: pair this ESP32 with that Mach3 ID
+                          (idLen 0 = unpair). Stored in flash, kept after power off.     */
 };
 
 /* Packet types: ESP32 -> PC */
 enum {
     EP_STATUS_REPLY = 0x82, /* u16 free, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
+    EP_INFO         = 0x84, /* u8 chipLen, chip id; u8 nameLen, name; u8 pairLen, paired Mach3 ID
+                               (sent after HELLO and PAIR, firmware >= 0.8.0)               */
     EP_IO_STATUS    = 0x83  /* u8 inputs (logical, after invert), u8 inputsRaw, u8 outBits,
                                u8 ioFlags, u8 homeState, u8 homeMotor, i32 mpgCount, i32 homePos,
                                u8 N, N x i32 probePos, u16 tick rate in units of 100 Hz    */
@@ -55,6 +61,7 @@ enum {
 #define EPIO_PROBE_HIT    0x02  /* probe touched; probePos holds the latched position  */
 #define EPIO_LIMIT_TRIP   0x04  /* a limit input stopped the motion (E-stop)          */
 #define EPIO_ESTOP_INPUT  0x08  /* the E-stop input stopped the motion                */
+#define EPIO_DENIED       0x10  /* Wi-Fi: this ESP32 is paired with another Mach3 ID  */
 
 /* EP_IO_STATUS homeState */
 enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FAIL };
@@ -88,7 +95,9 @@ enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FA
 #define EP_WATCHDOG_WIFI_MS    400
 #define EP_ACK_TIMEOUT_WIFI_MS 400
 #define EP_DISCOVER_QUERY      "ESP32MOTION?"
-#define EP_DISCOVER_REPLY      "ESP32MOTION"  /* reply: "ESP32MOTION <hostname> <fw version>" */
+#define EP_DISCOVER_REPLY      "ESP32MOTION"
+/* reply: "ESP32MOTION <name> <fw version> <chip id> <free|busy> <paired Mach3 ID or ->" */
+#define EP_ID_MAX              24     /* Mach3 ID / machine name: up to 24 chars [A-Za-z0-9-] */
 
 /* ---------- helpers ---------- */
 static inline uint8_t ep_crc8(const uint8_t *d, int n, uint8_t crc)

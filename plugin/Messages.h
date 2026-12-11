@@ -29,6 +29,11 @@ enum MsgId {
     MSG_NO_PROBE_INPUT,
     MSG_FW_NO_IO,
     MSG_NOT_FOUND_WIFI,
+    MSG_WIFI_MANY,          // %s list "B2C3 router, 7F10 plasma"
+    MSG_WIFI_NONE_FREE,
+    MSG_PAIRED_NOT_FOUND,   // %s board ID
+    MSG_PAIRED_OTHER,       // %s board ID, %s Mach3 ID it is paired with
+    MSG_PAIRED,             // %s board ID, %s this Mach3 ID
     MSG_COUNT
 };
 
@@ -43,11 +48,12 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_SEQ_ERR          */ "ESP32: motion packet lost - press RESET",
     /* MSG_ESTOP            */ "ESP32: in E-stop - press RESET",
     /* MSG_CFG_BODY: name, port, "connected on", connected port, baud, motors in .ini,
-       motors on ESP32, motor map, link status, .ini path */
+       motors on ESP32, motor map, link status, Mach3 ID, paired ESP32, .ini path */
     "%s\n\n"
     "Port: %s%s%s   Baud: %lu   (AUTO = USB then Wi-Fi, WIFI, COMx or TCP:address)\n"
     "Motors in .ini: %d   Motors on ESP32: %d\n%s\n"
     "Link: %s\n"
+    "This Mach3 ID: %s   Paired ESP32: %s\n"
     "I/O: port 1 pins 1-4 = IN1-IN4 and OUT1-OUT4, MPG = port 1 pins 10 (A) and 11 (B)\n\n"
     "STEP/DIR inversion: Config > Ports and Pins > Motor Outputs (Low Active).\n"
     "Speed/acceleration: Config > Motor Tuning.\n\n"
@@ -64,4 +70,9 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_NO_PROBE_INPUT   */ "ESP32: no probe input - set Probe on port 1, pin 1-4 in Ports and Pins",
     /* MSG_FW_NO_IO         */ "ESP32: firmware without I/O support - update the ESP32 firmware",
     /* MSG_NOT_FOUND_WIFI   */ "ESP32: not found on the Wi-Fi network - check that the PC and the ESP32 are on the same network",
+    /* MSG_WIFI_MANY        */ "ESP32: several free on Wi-Fi [%s] - pair one on its page or by USB, or set Port=WIFI:<id>",
+    /* MSG_WIFI_NONE_FREE   */ "ESP32: found on Wi-Fi, but busy or paired with another Mach3 - pair it on its page or by USB",
+    /* MSG_PAIRED_NOT_FOUND */ "ESP32: board %s not found on Wi-Fi - is it on and on the same network?",
+    /* MSG_PAIRED_OTHER     */ "ESP32: board %s is paired with Mach3 %s - pair it with this Mach3 on its page or by USB",
+    /* MSG_PAIRED           */ "ESP32: board %s paired with this Mach3 [%s]",
 };

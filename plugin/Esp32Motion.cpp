@@ -31,7 +31,7 @@
 #include "Messages.h"
 #include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.7.3"
+#define PLUGIN_NAME   "ESP32-Motion-v0.8.0"
 // Timing (from Esp32Motion.ini, see LoadSettings):
 //   SliceMs      Mach3 time slice (ExTime): 1, 2 or 4 ms. Shorter = finer path, more USB traffic.
 //   BufferMs     motion kept ahead of the machine during G-code. A dedicated thread feeds the
@@ -87,6 +87,9 @@ struct Settings {
     int   jogBufferMs = 40;
     int   wifiBufferMs = 250;
     int   wifiJogBufferMs = 150;
+    char  machId[EP_ID_MAX + 1] = "";        // ID of this Mach3 (pairing), created once
+    char  pairedEsp[8] = "";                 // board ID of the paired ESP32 (e.g. B2C3)
+    int   pairOnUsb = 1;                     // connecting by USB pairs the ESP32 with this Mach3
     int   maxRate   = 95000;
 };
 static Settings g_cfg;
@@ -152,6 +155,30 @@ static void LoadSettings()
     if (g_cfg.bufferMs > 2000) g_cfg.bufferMs = 2000;
     if (g_cfg.jogBufferMs < 10) g_cfg.jogBufferMs = 10;
     if (g_cfg.jogBufferMs > 500) g_cfg.jogBufferMs = 500;
+    // Mach3 ID: created the first time (computer name + 4 hex digits) and kept in the .ini
+    GetPrivateProfileStringA("ESP32", "MachId", "", g_cfg.machId, sizeof(g_cfg.machId), g_iniPath);
+    if (!g_cfg.machId[0]) {
+        char pc[MAX_COMPUTERNAME_LENGTH + 1] = "MACH3";
+        DWORD n = sizeof(pc);
+        GetComputerNameA(pc, &n);
+        char base[16] = "";
+        int k = 0;
+        for (int i = 0; pc[i] && k < 15; i++) {
+            char c = pc[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')
+                base[k++] = (char)((c >= 'a' && c <= 'z') ? c - 32 : c);
+        }
+        base[k] = 0;
+        if (!base[0]) strcpy_s(base, "MACH3");
+        LARGE_INTEGER q;
+        QueryPerformanceCounter(&q);
+        unsigned r = (unsigned)(q.LowPart ^ (q.LowPart >> 16) ^ GetCurrentProcessId()) & 0xFFFF;
+        _snprintf_s(g_cfg.machId, sizeof(g_cfg.machId), _TRUNCATE, "%s-%04X", base, r);
+        WritePrivateProfileStringA("ESP32", "MachId", g_cfg.machId, g_iniPath);
+    }
+    GetPrivateProfileStringA("ESP32", "PairedEsp", "", g_cfg.pairedEsp, sizeof(g_cfg.pairedEsp), g_iniPath);
+    g_cfg.pairOnUsb = GetPrivateProfileIntA("ESP32", "PairOnUsb", 1, g_iniPath);
+
     g_cfg.wifiBufferMs    = GetPrivateProfileIntA("ESP32", "WifiBufferMs", 250, g_iniPath);
     g_cfg.wifiJogBufferMs = GetPrivateProfileIntA("ESP32", "WifiJogBufferMs", 150, g_iniPath);
     if (g_cfg.wifiBufferMs < 100) g_cfg.wifiBufferMs = 100;
@@ -471,11 +498,15 @@ static void ResetMotionState()
 }
 
 static bool IsAuto() { return _stricmp(g_cfg.port, "AUTO") == 0; }
-static bool IsWifiScan() { return _stricmp(g_cfg.port, "WIFI") == 0; }
+// "WIFI" = search Wi-Fi only; "WIFI:B2C3" = that board only
+static bool IsWifiScan() { return _strnicmp(g_cfg.port, "WIFI", 4) == 0 && (g_cfg.port[4] == 0 || g_cfg.port[4] == ':'); }
+static const char *WifiPick() { return (IsWifiScan() && g_cfg.port[4] == ':') ? g_cfg.port + 5 : ""; }
 
 // ---- automatic detection (own thread, never blocks Mach3) ----
 static volatile LONG g_scanBusy = 0, g_scanDone = 0;
 static char  g_scanFound[64];
+static MsgId g_scanMsg = MSG_NOT_FOUND;   // what to show when nothing was chosen
+static char  g_scanArg[200];
 static char  g_connectedPort[64];
 
 static DWORD WINAPI ScanThread(LPVOID)
@@ -483,24 +514,52 @@ static DWORD WINAPI ScanThread(LPVOID)
     char ports[64][32];
     char found[64] = "";
     bool usb = !IsWifiScan();          // AUTO: USB first, then Wi-Fi. WIFI: Wi-Fi only.
+    MsgId msg = IsWifiScan() ? MSG_NOT_FOUND_WIFI : MSG_NOT_FOUND;
+    char arg[200] = "";
 
-    // try the last known ESP32 port first (a COM port or a Wi-Fi address)
-    if (g_cfg.lastPort[0] && (usb || SerialLink::IsTcpName(g_cfg.lastPort)) &&
-        SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
-        strcpy_s(found, g_cfg.lastPort);
     if (usb) {
+        // the last COM port first, then every COM port (a cable is always "this" machine)
+        if (g_cfg.lastPort[0] && !SerialLink::IsTcpName(g_cfg.lastPort) && SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
+            strcpy_s(found, g_cfg.lastPort);
         int n = SerialLink::ListPorts(ports, 64);
         for (int i = 0; i < n && !found[0]; i++) {
             if (_stricmp(ports[i], g_cfg.lastPort) == 0) continue;
             if (SerialLink::Probe(ports[i], g_cfg.baud, 1200)) strcpy_s(found, ports[i]);
         }
     }
-    if (!found[0]) {                   // Wi-Fi: UDP broadcast, then confirm with a TCP handshake
-        int n = SerialLink::Discover(ports, 64, 1000);
-        for (int i = 0; i < n && !found[0]; i++)
-            if (SerialLink::Probe(ports[i], g_cfg.baud, 1500)) strcpy_s(found, ports[i]);
+    if (!found[0]) {
+        // Wi-Fi: which board may this Mach3 use?
+        //  1. Port=WIFI:<id> or the paired board (PairedEsp): only that one;
+        //  2. otherwise the only board that is free and not paired with another Mach3;
+        //  3. several candidates: none (the user chooses: Port=WIFI:<id>, the board page or USB).
+        static FoundEsp list[32];
+        int n = SerialLink::Discover(list, 32, 1000);
+        const char *want = WifiPick()[0] ? WifiPick() : g_cfg.pairedEsp;
+        const char *pick = NULL;
+        if (want[0]) {
+            for (int i = 0; i < n && !pick; i++) if (_stricmp(list[i].chip, want) == 0) pick = list[i].port;
+            if (!pick && n > 0) { msg = MSG_PAIRED_NOT_FOUND; strcpy_s(arg, want); }
+        } else {
+            int cand = 0, mine = -1, last = -1;
+            for (int i = 0; i < n; i++) {
+                bool free = !list[i].busy && (!list[i].paired[0] || _stricmp(list[i].paired, g_cfg.machId) == 0);
+                if (!free) continue;
+                cand++; last = i;
+                if (_stricmp(list[i].paired, g_cfg.machId) == 0) mine = i;
+                char one[48];
+                _snprintf_s(one, sizeof(one), _TRUNCATE, "%s%s %s", arg[0] ? ", " : "", list[i].chip[0] ? list[i].chip : "?", list[i].name);
+                strcat_s(arg, one);
+            }
+            if (mine >= 0) pick = list[mine].port;
+            else if (cand == 1) pick = list[last].port;
+            else if (cand > 1) msg = MSG_WIFI_MANY;
+            else if (n > 0) { msg = MSG_WIFI_NONE_FREE; arg[0] = 0; }
+        }
+        if (pick && SerialLink::Probe(pick, g_cfg.baud, 1500)) strcpy_s(found, pick);
     }
     strcpy_s(g_scanFound, found);
+    g_scanMsg = msg;
+    strcpy_s(g_scanArg, arg);
     InterlockedExchange(&g_scanDone, 1);
     InterlockedExchange(&g_scanBusy, 0);
     return 0;
@@ -510,12 +569,32 @@ static void OpenAndInit(const char *port)
 {
     g_n = g_cfg.motors;
     g_link.SetAxes(g_n);
+    g_link.SetClientId(g_cfg.machId);
     if (!g_link.Open(port, g_cfg.baud)) return;
 
     // wait for the first status (up to 1.5 s: opening the port may reset the ESP32)
     for (int i = 0; i < 150 && !g_link.Status().valid; i++) Sleep(10);
     EspStatus st = g_link.Status();
     if (!st.valid) { g_link.Close(); return; }       // not the ESP32 (or no answer)
+
+    // identity and pairing (firmware >= 0.8.0 answers HELLO with INFO)
+    for (int i = 0; i < 30 && (!g_link.Info().valid || !g_link.Io().valid); i++) Sleep(10);
+    EspInfo inf = g_link.Info();
+    if (g_link.IsTcp() && (g_link.Io().flags & EPIO_DENIED)) {
+        SetMachError(MSG_PAIRED_OTHER, inf.chip, inf.paired);   // paired with another Mach3
+        g_link.Close();
+        return;
+    }
+    if (inf.valid && !g_link.IsTcp() && g_cfg.pairOnUsb && _stricmp(inf.paired, g_cfg.machId) != 0) {
+        g_link.SendPair(g_cfg.machId);                         // the cable pairs this Mach3 with the board
+        for (int i = 0; i < 30 && _stricmp(g_link.Info().paired, g_cfg.machId) != 0; i++) Sleep(10);
+        inf = g_link.Info();
+        if (_stricmp(inf.paired, g_cfg.machId) == 0) SetMachError(MSG_PAIRED, inf.chip, g_cfg.machId);
+    }
+    if (inf.valid && inf.chip[0] && _stricmp(inf.paired, g_cfg.machId) == 0 && _stricmp(inf.chip, g_cfg.pairedEsp) != 0) {
+        strcpy_s(g_cfg.pairedEsp, inf.chip);
+        WritePrivateProfileStringA("ESP32", "PairedEsp", inf.chip, g_iniPath);
+    }
 
     strcpy_s(g_connectedPort, port);
     if (_stricmp(port, g_cfg.lastPort) != 0) {        // remember it for a faster connection
@@ -553,7 +632,7 @@ static void TryOpenLink()
     // AUTO: is a finished scan result available?
     if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
         if (g_scanFound[0]) OpenAndInit(g_scanFound);
-        else SetMachError(IsWifiScan() ? MSG_NOT_FOUND_WIFI : MSG_NOT_FOUND);
+        else SetMachError(g_scanMsg, g_scanArg);
         g_lastOpenTry = GetTickCount();
         return;
     }
@@ -817,7 +896,8 @@ __declspec(dllexport) void Config()
         PLUGIN_NAME,
         g_cfg.port, g_link.IsOpen() ? T(MSG_CFG_CONNECTED_ON) : "", g_link.IsOpen() ? g_connectedPort : "",
         g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, map,
-        g_link.Connected() ? T(MSG_CFG_STATUS_OK) : T(MSG_CFG_STATUS_NONE), g_iniPath);
+        g_link.Connected() ? T(MSG_CFG_STATUS_OK) : T(MSG_CFG_STATUS_NONE),
+        g_cfg.machId, g_cfg.pairedEsp[0] ? g_cfg.pairedEsp : "-", g_iniPath);
     if (MsgBox(msg, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
         MsgBox(T(MSG_CFG_SAVED), MB_OK | MB_ICONINFORMATION);

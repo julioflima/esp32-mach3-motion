@@ -28,7 +28,7 @@
 
 #include "SerialLink.h"
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.2"
+#define PLUGIN_NAME   "ESP32-Motion-v0.3.0"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
 #define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
 #define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s

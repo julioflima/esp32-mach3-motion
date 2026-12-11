@@ -5,6 +5,8 @@ permissions:
 
 on:
   push:
+    tags: ['v*']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -62,7 +64,7 @@ jobs:
 
   release:
     # Publica uma Release pública com a DLL e o firmware a cada push na main
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     needs: [tests, plugin, firmware]
     runs-on: ubuntu-latest
     steps:
@@ -91,3 +93,34 @@ jobs:
 
             Ou grave pela Arduino IDE abrindo `firmware/Esp32Motion/Esp32Motion.ino`.
           files: upload/*
+
+  versioned:
+    # Tag vX.Y.Z -> Release fixa com esse número (não é sobrescrita)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, plugin, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Organizar arquivos
+        run: |
+          mkdir -p upload
+          cp dist/Esp32Motion-dll/Esp32Motion.dll upload/
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin upload/Esp32Motion-firmware-completo.bin
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin upload/Esp32Motion-firmware-app.bin
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          make_latest: true
+          body: |
+            Versão **${{ github.ref_name }}** — veja o que mudou no [CHANGELOG](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md).
+
+            **Esp32Motion.dll** → copie para `C:\\Mach3\\PlugIns\\`
+            **Esp32Motion-firmware-completo.bin** → grave no ESP32 no endereço `0x0` (ex.: https://espressif.github.io/esptool-js/)
+            **Esp32Motion-firmware-app.bin** → só a aplicação (endereço `0x10000`)
+
+            ⚠️ Use sempre DLL e firmware **da mesma versão**.
+          files: upload/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

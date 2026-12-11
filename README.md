@@ -5,7 +5,8 @@
 ## ⬇️ Downloads (sempre a versão mais recente)
 - **Plugin Mach3:** [Esp32Motion.dll](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion.dll) → copie para `C:\Mach3\PlugIns\`
 - **Firmware ESP32 (completo, gravar em 0x0):** [Esp32Motion-firmware-completo.bin](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion-firmware-completo.bin)
-- Página com todos os arquivos: [Releases → latest](https://github.com/julioflima/esp32-mach3-motion/releases/tag/latest)
+- Versões fixas (v0.3.0, …): [Releases](https://github.com/julioflima/esp32-mach3-motion/releases) · o que mudou: [CHANGELOG](CHANGELOG.md)
+- Os links acima apontam para o build mais recente da `main` (tag `latest`, atualizada a cada commit).
 
 Este projeto substitui as placas "Mach3 USB Interface" (as que usam o plugin `RnRMotion.dll`, que aparecem no Mach3 como *RnRMotionControllerECO-V2.0*) por um **ESP32 DevKit** comum, com **código aberto** dos dois lados: o plugin do Mach3 e o firmware do ESP32.
 
@@ -114,7 +115,7 @@ Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**:
 ### 2. Instalar o plugin
 1. Baixe `Esp32Motion.dll` em **Actions** (último build verde → *Artifacts*) ou em **Releases**.
 2. Copie para `C:\Mach3\PlugIns\`.
-3. Abra o Mach3 e escolha **ESP32-Motion-2eixos** na janela "Motion Control Hardware PlugIn sensed".
+3. Abra o Mach3 e escolha **ESP32-Motion-v0.3.0** na janela "Motion Control Hardware PlugIn sensed".
 4. Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`. Ajuste a porta COM:
    ```ini
    [ESP32]

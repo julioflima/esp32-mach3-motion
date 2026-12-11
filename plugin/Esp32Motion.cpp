@@ -28,7 +28,7 @@
 
 #include "SerialLink.h"
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.4.0"
+#define PLUGIN_NAME   "ESP32-Motion-v0.4.1"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
 #define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
 #define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s
@@ -148,13 +148,45 @@ static bool AnyJog()
     return false;
 }
 
+// ---------------------------------------------------------------------------------
+// Textos: o código-fonte é UTF-8 (compilado com /utf-8). O Mach3 é um programa ANSI,
+// então convertemos para a página de código do Windows (ex.: 1252) antes de mostrar.
+// ---------------------------------------------------------------------------------
+static void Utf8ToWide(const char *in, wchar_t *out, int outLen)
+{
+    if (!MultiByteToWideChar(CP_UTF8, 0, in, -1, out, outLen)) out[0] = 0;
+    out[outLen - 1] = 0;
+}
+
+static void Utf8ToAnsi(const char *in, char *out, int outLen)
+{
+    wchar_t w[1024];
+    Utf8ToWide(in, w, 1024);
+    if (!WideCharToMultiByte(CP_ACP, 0, w, -1, out, outLen, "?", NULL)) out[0] = 0;
+    out[outLen - 1] = 0;
+}
+
+static int MsgBox(const char *textUtf8, UINT type)
+{
+    wchar_t text[1024], title[64];
+    Utf8ToWide(textUtf8, text, 1024);
+    Utf8ToWide(PLUGIN_NAME, title, 64);
+    return MessageBoxW(NULL, text, title, type);
+}
+
+// Mensagem na barra de status do Mach3 (texto em UTF-8)
 static void SetMachError(const char *msg)
 {
-    // Mesmo método do step2mach: LastError é um CString interno do Mach3.
-    static char buf[256];
-    strncpy_s(buf, msg, _TRUNCATE);
-    OutputDebugStringA(buf);
-    OutputDebugStringA("\n");
+    wchar_t w[300];
+    Utf8ToWide(msg, w, 300);
+    OutputDebugStringW(w);
+    OutputDebugStringW(L"\n");
+
+    static char buf[300];
+    Utf8ToAnsi(msg, buf, sizeof(buf));
+    // a mensagem vai como comentário G-code "( ... )": parênteses internos
+    // fechariam o comentário antes da hora, então viram colchetes
+    for (char *c = buf; *c; c++) { if (*c == '(') *c = '['; else if (*c == ')') *c = ']'; }
     // Code() executa uma linha MDI; só usamos com a máquina parada para não
     // interferir num programa em execução.
     bool idle = Engine && Engine->TrajHead == Engine->TrajIndex && !g_inMotion;
@@ -256,7 +288,7 @@ static void OpenAndInit(const char *port)
     }
     if (st.axes >= 1 && st.axes < g_n) {
         char m[128];
-        _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d (Motores=%d no .ini)", st.axes, st.axes, g_cfg.motors);
+        _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d [Motores=%d no .ini]", st.axes, st.axes, g_cfg.motors);
         SetMachError(m);
         g_n = st.axes;
     }
@@ -265,7 +297,7 @@ static void OpenAndInit(const char *port)
     if (!Engine->EStop) g_link.SendEnable(true);
 
     char m[96];
-    _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 conectado em %s (%d motores)", port, g_n);
+    _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 conectado em %s - %d motores", port, g_n);
     SetMachError(m);
 }
 
@@ -283,7 +315,7 @@ static void TryOpenLink()
     // AUTO: resultado de uma varredura pronta?
     if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
         if (g_scanFound[0]) OpenAndInit(g_scanFound);
-        else SetMachError("ESP32 nao encontrado em nenhuma porta COM - verifique o cabo USB/driver");
+        else SetMachError("ESP32 não encontrado em nenhuma porta COM - verifique o cabo USB e o driver");
         g_lastOpenTry = GetTickCount();
         return;
     }
@@ -477,9 +509,9 @@ __declspec(dllexport) void Config()
         g_cfg.port, g_link.IsOpen() ? "  -> conectado em " : "", g_link.IsOpen() ? g_connectedPort : "",
         g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, mapa,
         g_link.Connected() ? "OK" : "SEM COMUNICAÇÃO", g_iniPath);
-    if (MessageBoxA(NULL, msg, PLUGIN_NAME, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+    if (MsgBox(msg, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
-        MessageBoxA(NULL, "Depois de salvar o arquivo, aperte RESET no Mach3 para reconectar.", PLUGIN_NAME, MB_OK);
+        MsgBox("Depois de salvar o arquivo, aperte RESET no Mach3 para reconectar.", MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -510,20 +542,20 @@ __declspec(dllexport) void Update()
     }
     if (!linkNow && !Engine->EStop) {
         Engine->EStop = true;
-        SetMachError("ESP32: sem comunicacao (verifique cabo USB / porta COM)");
+        SetMachError("ESP32: sem comunicação - verifique o cabo USB e a porta COM");
     }
     if (linkNow && !g_linkOk) SetMachError("ESP32 conectado");
     g_linkOk = linkNow;
     if (linkNow && g_link.AckLost() && !Engine->EStop) {
         Engine->EStop = true;            // pacote de movimento sem confirmação
         g_link.SendEstop();
-        SetMachError("ESP32 nao confirmou pacote de movimento - E-stop");
+        SetMachError("ESP32 não confirmou um pacote de movimento - E-stop");
     }
     if (linkNow && (st.flags & EPF_ESTOP) && !Engine->EStop) {
         Engine->EStop = true;            // ESP32 entrou em E-stop sozinho
-        if (st.flags & EPF_WATCHDOG)     SetMachError("ESP32: watchdog (PC ficou sem comunicar) - aperte RESET");
-        else if (st.flags & EPF_SEQ_ERR) SetMachError("ESP32: faltou pacote de movimento - aperte RESET");
-        else                             SetMachError("ESP32 em E-stop - aperte RESET");
+        if (st.flags & EPF_WATCHDOG)     SetMachError("ESP32: watchdog - o PC ficou sem comunicar. Aperte RESET");
+        else if (st.flags & EPF_SEQ_ERR) SetMachError("ESP32: faltou um pacote de movimento. Aperte RESET");
+        else                             SetMachError("ESP32 em E-stop. Aperte RESET");
     }
 
     // E-stop

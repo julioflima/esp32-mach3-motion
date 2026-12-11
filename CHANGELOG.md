@@ -2,6 +2,12 @@
 
 Use sempre a DLL e o firmware **da mesma versão**.
 
+## v0.4.1 — 11/12/2026
+- Mensagens do Mach3 e janela de configuração em português correto, com acentos (antes os acentos podiam aparecer corrompidos, ex.: "ConexÃ£o").
+- Corrigido: mensagens com parênteses fechavam o comentário G-code antes da hora na barra de status.
+- Convenção do projeto: nomes no código em inglês; tudo que o usuário lê (mensagens, README, .ini, comentários) em português.
+- Firmware igual ao da v0.3.0.
+
 ## v0.4.0 — 11/12/2026
 - **Detecção automática do ESP32:** com `Porta=AUTO` (padrão) o plugin testa as portas COM em segundo plano (sem travar o Mach3), manda um HELLO e fica com a que responder como ESP32. A porta encontrada é guardada em `UltimaPorta=` e testada primeiro da próxima vez.
 - Cabo desligado e religado: o plugin fecha a porta e procura o ESP32 de novo sozinho (aperte RESET para sair do E-stop).

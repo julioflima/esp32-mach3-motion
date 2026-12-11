@@ -29,13 +29,38 @@ enum {
     EP_ENABLE = 0x04,  /* u8 on: 1 = enable, 0 = disable (1 also clears E-stop)          */
     EP_CONFIG = 0x05,  /* u8 stepInv, u8 dirInv, u8 enInv, u16 sliceUs                     */
     EP_SETPOS = 0x06,  /* u8 N, N x i32: sets the position counters (e.g. after homing)  */
-    EP_HELLO  = 0x07   /* (empty) handshake, the ESP32 answers with STATUS_REPLY         */
+    EP_HELLO  = 0x07,  /* (empty) handshake, the ESP32 answers with STATUS_REPLY         */
+    /* I/O extension (firmware >= 0.6.0; older firmware ignores these frames): */
+    EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 debounceTicks,
+                          u16 pwmHz                                                       */
+    EP_OUTPUTS = 0x09, /* u8 outBits (OUT1 = bit0), u16 spindle duty in 1/1000            */
+    EP_PROBE   = 0x0A, /* u8 arm (1/0), u8 inputIndex (0..3)                              */
+    EP_HOME    = 0x0B  /* u8 motor (0xFF = abort), i8 dir (+1/-1), u8 inputIndex,
+                          u16 fastRate, u16 slowRate (steps/s), u32 accel (steps/s^2),
+                          u32 maxTravel (steps)                                            */
 };
 
 /* Packet types: ESP32 -> PC */
 enum {
-    EP_STATUS_REPLY = 0x82 /* u16 free, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
+    EP_STATUS_REPLY = 0x82, /* u16 free, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
+    EP_IO_STATUS    = 0x83  /* u8 inputs (logical, after invert), u8 inputsRaw, u8 outBits,
+                               u8 ioFlags, u8 homeState, u8 homeMotor, i32 mpgCount, i32 homePos,
+                               u8 N, N x i32 probePos                                      */
 };
+#define EP_IO_STATUS_HDR 14     /* bytes before N */
+#define EP_IO_STATUS_LEN(axes) (EP_IO_STATUS_HDR + 1 + 4 * (axes))
+
+/* EP_IO_STATUS ioFlags */
+#define EPIO_PROBE_ARMED  0x01
+#define EPIO_PROBE_HIT    0x02  /* probe touched; probePos holds the latched position  */
+#define EPIO_LIMIT_TRIP   0x04  /* a limit input stopped the motion (E-stop)          */
+#define EPIO_ESTOP_INPUT  0x08  /* the E-stop input stopped the motion                */
+
+/* EP_IO_STATUS homeState */
+enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FAIL };
+
+#define EP_IO_INPUTS  4         /* IN1..IN4  */
+#define EP_IO_OUTPUTS 4         /* OUT1..OUT4 */
 #define EP_STATUS_HDR 7
 #define EP_STATUS_LEN(axes) (EP_STATUS_HDR + 4 * (axes))
 
@@ -47,6 +72,7 @@ enum {
 #define EPF_OVERFLOW  0x10  /* MOVE dropped: not enough buffer space    */
 #define EPF_WATCHDOG  0x20  /* E-stop: PC silent for too long           */
 #define EPF_SEQ_ERR   0x40  /* E-stop: a MOVE packet was lost (seq gap) */
+#define EPF_INPUT     0x80  /* E-stop: E-stop or limit input (see EP_IO_STATUS) */
 
 /* Communication watchdog: no valid frame from the PC for this long and
  * the ESP32 cuts the pulses (E-stop latched until an explicit ENABLE).

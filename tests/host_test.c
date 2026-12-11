@@ -141,6 +141,83 @@ int main(void)
         printf("ok  watchdog does not trip with the PC talking every 20 ms\n");
     }
 
+    /* 7. inputs: debounce, E-stop input, limits, probe and home latches */
+    {
+        uint8_t st, dr;
+        #define TICKS(n, raw) for (int _k = 0; _k < (n); _k++) { mc_inputs(&s, (raw)); mc_tick(&s, &st, &dr); }
+
+        /* debounce: a 2-tick glitch is ignored, a 3-tick level is accepted */
+        reset();
+        TICKS(5, 0);
+        TICKS(2, 0x01);
+        TICKS(5, 0);
+        CHECK(s.inStable == 0, "2-tick glitch was accepted");
+        TICKS(3, 0x01);
+        CHECK(s.inStable == 0x01, "3-tick level was not accepted");
+        s.inInvert = 0x01;
+        TICKS(3, 0x01);
+        CHECK(s.inStable == 0x00, "inverted input still active");
+        printf("ok  inputs: 20 us glitch ignored, 30 us level accepted, inversion works\n");
+
+        /* E-stop input: stops at once, no new STEP edge, flag set */
+        reset();
+        s.estopMask = 0x08;                       /* IN4 */
+        for (int i = 0; i < 50; i++) push2(150, 150);
+        TICKS(2000, 0);
+        int32_t p0 = s.pos[0];
+        int edges = 0;
+        uint8_t prev = 0;
+        for (int k = 0; k < 5000; k++) { mc_inputs(&s, 0x08); mc_tick(&s, &st, &dr); if (k > 3 && (st & ~prev)) edges++; prev = st; }
+        CHECK(s.estop && (s.ioFlags & 0x08), "E-stop input did not stop");
+        CHECK(edges == 0, "%d STEP edges after the E-stop input", edges);
+        CHECK(s.pos[0] - p0 <= 2, "moved %d steps after the E-stop input", (int)(s.pos[0] - p0));
+        printf("ok  E-stop input: stops within the debounce time, no step afterwards\n");
+
+        /* limit: an edge while moving stops; already active at start (jog off) does not */
+        reset();
+        s.limitMask = 0x01;
+        for (int i = 0; i < 50; i++) push2(150, 0);
+        TICKS(1000, 0);
+        TICKS(10, 0x01);
+        CHECK(s.estop && (s.ioFlags & 0x04), "limit edge while moving did not stop");
+        reset();
+        s.limitMask = 0x01;
+        TICKS(10, 0x01);                          /* sitting on the switch, idle */
+        for (int i = 0; i < 20; i++) push2(-150, 0);
+        TICKS(20 * 400, 0x01);                    /* jog off while it is still pressed */
+        CHECK(!s.estop && s.pos[0] == -3000, "could not jog off an active limit (estop=%d pos=%d)", s.estop, (int)s.pos[0]);
+        printf("ok  limits: edge while moving stops; jogging off an active switch works\n");
+
+        /* probe: latch the position at the touch and stop (no E-stop) */
+        reset();
+        s.probeInput = 2; s.probeArmed = 1;
+        for (int i = 0; i < 100; i++) push2(0, -50);
+        TICKS(3000, 0);
+        TICKS(3, 0x04);
+        int32_t latched = s.probePos[1];
+        TICKS(4000, 0x04);
+        CHECK(s.probeHit && !s.probeArmed && !s.estop, "probe hit not reported");
+        CHECK(latched < 0 && s.pos[1] - latched >= -1 && s.pos[1] - latched <= 1, "probe latch %d vs final %d", (int)latched, (int)s.pos[1]);
+        CHECK(s.head == s.tail && !s.active, "probe hit did not stop the motion");
+        printf("ok  probe: latched at %d steps, motion stopped, no E-stop\n", (int)latched);
+
+        /* home: seek until activation, back off until release, latch both */
+        reset();
+        s.limitMask = 0x02; s.homeInput = 1; s.homeMotor = 0; s.homeBusy = 1; s.homeArmed = 1;
+        for (int i = 0; i < 100; i++) push2(100, 0);
+        TICKS(2000, 0);
+        TICKS(3, 0x02);                           /* the home switch closes */
+        CHECK(s.homeHit == 1 && !s.estop, "home activation not latched (or stopped as a limit)");
+        int32_t h1 = s.homeLatch;
+        s.homeArmed = 2;
+        for (int i = 0; i < 100; i++) push2(-5, 0);
+        TICKS(1000, 0x02);
+        TICKS(3, 0);                              /* the switch opens again */
+        CHECK(s.homeHit == 2 && s.homeLatch < h1, "home release not latched");
+        printf("ok  home: activation latched at %d, release at %d, home switch not treated as a limit\n", (int)h1, (int)s.homeLatch);
+        #undef TICKS
+    }
+
     /* 6. protocol: build and parse frames, including garbage and bad CRC */
     {
         const int AX = 3, NS = EP_SLICES_PER_PACKET(3);

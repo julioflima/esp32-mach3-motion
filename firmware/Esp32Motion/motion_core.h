@@ -54,6 +54,28 @@ typedef struct {
     uint8_t  dirMask;                /* bit=1 -> negative direction */
     uint8_t  axes;                   /* axes in use (1..MC_AXES)     */
     uint8_t  wasRunning;
+
+    /* ---- inputs (IN1..IN4), sampled in the ISR every tick ---- */
+    uint8_t  inInvert;               /* bit=1: input is active when its raw bit is 0 */
+    uint8_t  estopMask;              /* inputs that act as E-stop (level)          */
+    uint8_t  limitMask;              /* inputs that act as limits (edge while moving) */
+    uint8_t  debounce;               /* ticks a change must last (1 tick = 10 us)  */
+    uint8_t  inCnt[8];
+    volatile uint8_t inRaw;          /* last raw sample                            */
+    volatile uint8_t inStable;       /* debounced, logical (1 = active)            */
+    volatile uint8_t ioFlags;        /* latched EPIO_LIMIT_TRIP / EPIO_ESTOP_INPUT */
+
+    /* probe: latch the position on the activation edge and stop */
+    volatile uint8_t probeArmed, probeHit;
+    uint8_t  probeInput;
+    volatile int32_t probePos[MC_AXES];
+
+    /* homing: latch one motor position on an edge of its home input and stop */
+    volatile uint8_t homeArmed;      /* 0 = off, 1 = on activation, 2 = on release */
+    volatile uint8_t homeHit;        /* which edge was seen (1 or 2)               */
+    volatile uint8_t homeBusy;       /* homing running: its input is not a limit   */
+    uint8_t  homeInput, homeMotor;
+    volatile int32_t homeLatch;
 } mc_state;
 
 static inline void mc_init(mc_state *s, uint32_t sliceUs, uint8_t axes)
@@ -62,6 +84,55 @@ static inline void mc_init(mc_state *s, uint32_t sliceUs, uint8_t axes)
     s->axes = (axes < 1) ? 1 : (axes > MC_AXES ? MC_AXES : axes);
     s->ticksPerSlice = (uint16_t)((MC_TICK_HZ * sliceUs) / 1000000UL);
     if (s->ticksPerSlice < 4) s->ticksPerSlice = 4;
+    s->debounce = 3;
+}
+
+/* Called by the ISR every tick, BEFORE mc_tick(), with the raw input bits
+ * (bit0 = IN1). Debounces them and runs the safety actions right here, with
+ * no PC in the loop:
+ *   - E-stop input active            -> E-stop (latched until ENABLE)
+ *   - limit input becomes active while moving -> E-stop (an edge, so the
+ *     machine can still be jogged off a switch after RESET)
+ *   - probe armed and its input becomes active -> latch position, stop
+ *   - homing armed and its edge is seen -> latch position, stop            */
+static inline MC_ISR_ATTR void mc_inputs(mc_state *s, uint8_t raw)
+{
+    s->inRaw = raw;
+    uint8_t cur = (uint8_t)(raw ^ s->inInvert), rise = 0, fall = 0;
+    for (int i = 0; i < 8; i++) {
+        uint8_t b = (uint8_t)(1u << i);
+        if ((cur ^ s->inStable) & b) {
+            if (++s->inCnt[i] >= s->debounce) {
+                s->inCnt[i] = 0;
+                s->inStable ^= b;
+                if (s->inStable & b) rise |= b; else fall |= b;
+            }
+        } else {
+            s->inCnt[i] = 0;
+        }
+    }
+    int moving = s->active || s->head != s->tail;
+    if (s->enabled && !s->estop) {
+        uint8_t limits = s->limitMask;
+        if (s->homeBusy) limits &= (uint8_t)~(1u << s->homeInput);
+        if (s->inStable & s->estopMask) { s->estop = 1; s->flushReq = 1; s->ioFlags |= 0x08; }
+        else if ((rise & limits) && moving) { s->estop = 1; s->flushReq = 1; s->ioFlags |= 0x04; }
+    }
+    if (s->probeArmed && (rise & (1u << s->probeInput))) {
+        for (int a = 0; a < MC_AXES; a++) s->probePos[a] = s->pos[a];
+        s->probeHit = 1;
+        s->probeArmed = 0;
+        s->flushReq = 1;
+    }
+    if (s->homeArmed) {
+        uint8_t b = (uint8_t)(1u << s->homeInput);
+        if ((s->homeArmed == 1 && (rise & b)) || (s->homeArmed == 2 && (fall & b))) {
+            s->homeLatch = s->pos[s->homeMotor];
+            s->homeHit = s->homeArmed;
+            s->homeArmed = 0;
+            s->flushReq = 1;
+        }
+    }
 }
 
 static inline uint16_t mc_free(const mc_state *s)

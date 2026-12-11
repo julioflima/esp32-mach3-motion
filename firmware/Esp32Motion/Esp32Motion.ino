@@ -58,6 +58,7 @@
 #include <WiFiUdp.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <DNSServer.h>
 #endif
 #include <Preferences.h>
 
@@ -90,7 +91,7 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.8.0"
+#define FW_VERSION  "0.8.1"
 #define PIN_BOOT    0          /* BOOT button: hold 3 s at power on = forget the Wi-Fi network */
 #define AP_PASS     ""         /* setup network password: "" = open (it is switched off once
                                   the ESP32 joins your Wi-Fi); or 8+ characters */
@@ -291,6 +292,7 @@ static WiFiServer tcpServer(EP_TCP_PORT);
 static WiFiClient tcpClient;
 static WiFiUDP    udp;
 static WebServer  web(80);
+static DNSServer  dns;                /* captive portal while the setup network is open */
 static String     wifiSsid, wifiPass;
 static uint32_t   wifiStartMs = 0;
 static bool       apOn = false, mdnsOn = false;
@@ -828,6 +830,10 @@ static void startAp()
     snprintf(apName, sizeof(apName), "ESP32-Motion-%s", chipId);
     if (strlen(AP_PASS) >= 8) WiFi.softAP(apName, AP_PASS);
     else WiFi.softAP(apName);                    /* open: only for the first setup */
+    /* captive portal: every name points to this board, so the phone opens the setup page
+     * by itself ("Sign in to network") and does not send it to mobile data */
+    dns.setErrorReplyCode(DNSReplyCode::NoError);
+    dns.start(53, "*", WiFi.softAPIP());
     apOn = true;
 }
 
@@ -836,6 +842,7 @@ static void stopAp()
     if (!apOn) return;
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_STA);
+    dns.stop();
     apOn = false;
 }
 
@@ -867,6 +874,15 @@ static void setupWifi()
     web.on("/api/wifi", HTTP_POST, apiWifi);
     web.on("/api/forget", HTTP_POST, apiForget);
     web.on("/api/done", HTTP_POST, []() { setupHoldUntil = 0; sendJson(200, "{\"ok\":true}"); });
+    /* any other address (phone connectivity checks, typed names) -> the setup page */
+    web.onNotFound([]() {
+        if (apOn) {
+            web.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+            web.send(302, "text/plain", "");
+        } else {
+            web.send(404, "text/plain", "Not found");
+        }
+    });
     web.begin();
 }
 
@@ -955,6 +971,7 @@ static void pollWifi()
         udp.endPacket();
     }
     pollPendingPair();
+    if (apOn) dns.processNextRequest();
     web.handleClient();
 }
 #endif

@@ -2,6 +2,10 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.8.1 - 2026-12-11
+Firmware only (the 0.8 DLL stays).
+- **Captive portal on the setup network**: after joining `ESP32-Motion-XXXX` the phone opens the setup page by itself. Before, phones that saw "no internet" sent http://192.168.4.1 to mobile data and the page stayed blank.
+
 ## v0.8.0 - 2026-12-11
 **New DLL: install the DLL and flash the firmware of this version.**
 - **Pairing between Mach3 and ESP32**, for several machines on one network. Boards are named `ESP32-Motion-XXXX` (end of the board MAC); each Mach3 gets an ID `<PC name>-XXXX` (end of the PC MAC, `MachId`) and a display name (`MachName`). Pair on the board page (confirmed with the BOOT button of that board within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.

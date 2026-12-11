@@ -71,7 +71,7 @@ Every board serves the same page. Open any of them (`http://router.local`, `http
 
 ### First setup: Wi-Fi, then pairing
 
-1. Join `ESP32-Motion-XXXX` with the phone, open http://192.168.4.1, enter your Wi-Fi and press **Connect**.
+1. Join `ESP32-Motion-XXXX` with the phone. The setup page opens by itself ("Sign in to network"); if it does not, open http://192.168.4.1. If the phone says the network has no internet, choose **Stay connected** (or turn mobile data off for a moment). Enter your Wi-Fi and press **Connect**.
 2. The board joins your network while the phone stays connected to it, and shows **Connected to ... - now at http://esp32-motion.local**.
 3. **Pair with a Mach3**: open Mach3 on the PC that will drive the machine; it appears in the menu in a few seconds. Choose it, press Pair, press BOOT. Or **Skip for now**.
 

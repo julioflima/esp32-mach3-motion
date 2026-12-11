@@ -32,6 +32,14 @@ Open the Arduino *Serial Monitor* at 921600 baud and read the first line of the 
 - `Brownout detector was triggered`: the supply voltage drops when Wi-Fi starts. Use a short good USB cable or a 5 V supply, and add a 470-1000 uF capacitor between 5 V and GND.
 - Since 0.7.3 the ESP32 starts **without Wi-Fi** after such a restart, so it keeps working over USB. Power it off and on to try Wi-Fi again.
 
+## The setup page does not open (192.168.4.1 shows nothing)
+
+The setup network has no internet, so the phone may send the page to mobile data instead.
+
+- Firmware 0.8.1 or newer: the page opens by itself after joining `ESP32-Motion-XXXX` ("Sign in to network" notice). Tap the notice.
+- If the phone says "no internet", choose **Stay connected** / **Use this network anyway**, or turn mobile data off for a moment, then open http://192.168.4.1.
+- Use `http://`, not `https://`.
+
 ## A motor misbehaves (vibrates, loses steps, goes the wrong way)
 
 Work through it from the ESP32 to the motor:

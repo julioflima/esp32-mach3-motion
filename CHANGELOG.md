@@ -2,6 +2,12 @@
 
 Use sempre a DLL e o firmware **da mesma versão**.
 
+## v0.4.2 — 11/12/2026
+- **Padrão global de mensagens:** todos os textos que o usuário vê ficam num único catálogo (`plugin/Messages.h`), só ASCII (sem acentos), no formato `ESP32: <o que houve> - <o que fazer>`.
+- Idioma padrão **inglês** (o mesmo do Mach3); português sem acentos opcional com `Idioma=PT` no `Esp32Motion.ini`.
+- Nova ferramenta `tools/esp32_test.py` para testar o ESP32 sem o Mach3 (detecção AUTO, rampa, conferência da posição final).
+- Firmware igual ao da v0.3.0.
+
 ## v0.4.1 — 11/12/2026
 - Mensagens do Mach3 e janela de configuração em português correto, com acentos (antes os acentos podiam aparecer corrompidos, ex.: "ConexÃ£o").
 - Corrigido: mensagens com parênteses fechavam o comentário G-code antes da hora na barra de status.

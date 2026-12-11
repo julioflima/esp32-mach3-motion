@@ -27,8 +27,10 @@
 #include "_Mach4View.h"
 
 #include "SerialLink.h"
+#include "Messages.h"
+#include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.4.1"
+#define PLUGIN_NAME   "ESP32-Motion-v0.4.2"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
 #define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
 #define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s
@@ -69,6 +71,7 @@ struct Settings {
     int   motors    = 2;                     // quantos motores usar (1..6)
     int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // eixo do Mach3 de cada motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
     int   enableInv = 1;          // ENABLE ativo em nível baixo (padrão da maioria dos drivers)
+    int   lang      = LANG_EN;    // Idioma=EN (padrão) ou PT
 };
 static Settings g_cfg;
 static char     g_iniPath[MAX_PATH];
@@ -83,6 +86,7 @@ static void LoadSettings()
     if (dot) strcpy_s(dot, g_iniPath + MAX_PATH - dot, ".ini");
 
     if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {
+        WritePrivateProfileStringA("ESP32", "Idioma", "EN", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Porta", "AUTO", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Baud", "921600", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motores", "2", g_iniPath);
@@ -108,6 +112,9 @@ static void LoadSettings()
         if (g_cfg.axis[i] < 0 || g_cfg.axis[i] > 5) g_cfg.axis[i] = i;
     }
     g_cfg.enableInv = GetPrivateProfileIntA("ESP32", "EnableInvertido", 1, g_iniPath);
+    char lang[8];
+    GetPrivateProfileStringA("ESP32", "Idioma", "EN", lang, sizeof(lang), g_iniPath);
+    g_cfg.lang = (_stricmp(lang, "PT") == 0) ? LANG_PT : LANG_EN;
 }
 
 // ---------------------------------------------------------------------------------
@@ -149,41 +156,23 @@ static bool AnyJog()
 }
 
 // ---------------------------------------------------------------------------------
-// Textos: o código-fonte é UTF-8 (compilado com /utf-8). O Mach3 é um programa ANSI,
-// então convertemos para a página de código do Windows (ex.: 1252) antes de mostrar.
+// Textos: tudo vem do catálogo global Messages.h (ASCII, EN padrão / PT opcional)
 // ---------------------------------------------------------------------------------
-static void Utf8ToWide(const char *in, wchar_t *out, int outLen)
-{
-    if (!MultiByteToWideChar(CP_UTF8, 0, in, -1, out, outLen)) out[0] = 0;
-    out[outLen - 1] = 0;
-}
+static const char *T(MsgId id) { return MESSAGES[id][g_cfg.lang]; }
 
-static void Utf8ToAnsi(const char *in, char *out, int outLen)
-{
-    wchar_t w[1024];
-    Utf8ToWide(in, w, 1024);
-    if (!WideCharToMultiByte(CP_ACP, 0, w, -1, out, outLen, "?", NULL)) out[0] = 0;
-    out[outLen - 1] = 0;
-}
+static int MsgBox(const char *text, UINT type) { return MessageBoxA(NULL, text, PLUGIN_NAME, type); }
 
-static int MsgBox(const char *textUtf8, UINT type)
+// Mensagem na barra de status do Mach3, a partir do catálogo (com argumentos printf)
+static void SetMachError(MsgId id, ...)
 {
-    wchar_t text[1024], title[64];
-    Utf8ToWide(textUtf8, text, 1024);
-    Utf8ToWide(PLUGIN_NAME, title, 64);
-    return MessageBoxW(NULL, text, title, type);
-}
-
-// Mensagem na barra de status do Mach3 (texto em UTF-8)
-static void SetMachError(const char *msg)
-{
-    wchar_t w[300];
-    Utf8ToWide(msg, w, 300);
-    OutputDebugStringW(w);
-    OutputDebugStringW(L"\n");
-
     static char buf[300];
-    Utf8ToAnsi(msg, buf, sizeof(buf));
+    va_list ap;
+    va_start(ap, id);
+    _vsnprintf_s(buf, sizeof(buf), _TRUNCATE, T(id), ap);
+    va_end(ap);
+    OutputDebugStringA(buf);
+    OutputDebugStringA("\n");
+
     // a mensagem vai como comentário G-code "( ... )": parênteses internos
     // fechariam o comentário antes da hora, então viram colchetes
     for (char *c = buf; *c; c++) { if (*c == '(') *c = '['; else if (*c == ')') *c = ']'; }
@@ -287,18 +276,14 @@ static void OpenAndInit(const char *port)
         WritePrivateProfileStringA("ESP32", "UltimaPorta", port, g_iniPath);
     }
     if (st.axes >= 1 && st.axes < g_n) {
-        char m[128];
-        _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d [Motores=%d no .ini]", st.axes, st.axes, g_cfg.motors);
-        SetMachError(m);
+        SetMachError(MSG_MOTORS_LIMITED, st.axes, st.axes, g_cfg.motors);
         g_n = st.axes;
     }
     g_link.SetAxes(g_n);
     SendConfigAndSync();
     if (!Engine->EStop) g_link.SendEnable(true);
 
-    char m[96];
-    _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 conectado em %s - %d motores", port, g_n);
-    SetMachError(m);
+    SetMachError(MSG_CONNECTED, port, g_n);
 }
 
 static void TryOpenLink()
@@ -315,7 +300,7 @@ static void TryOpenLink()
     // AUTO: resultado de uma varredura pronta?
     if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
         if (g_scanFound[0]) OpenAndInit(g_scanFound);
-        else SetMachError("ESP32 não encontrado em nenhuma porta COM - verifique o cabo USB e o driver");
+        else SetMachError(MSG_NOT_FOUND);
         g_lastOpenTry = GetTickCount();
         return;
     }
@@ -490,28 +475,23 @@ __declspec(dllexport) void PostInitControl()
 __declspec(dllexport) void Config()
 {
     LoadSettings();
-    static const char *nomes = "XYZABC";
-    char mapa[128] = "";
+    static const char *axisNames = "XYZABC";
+    char map[160] = "";
     for (int m = 0; m < g_cfg.motors; m++) {
-        char t[24];
-        _snprintf_s(t, sizeof(t), _TRUNCATE, "Motor %d = %c   ", m + 1, nomes[g_cfg.axis[m]]);
-        strcat_s(mapa, t);
+        char t[32];
+        _snprintf_s(t, sizeof(t), _TRUNCATE, T(MSG_CFG_MOTOR), m + 1, axisNames[g_cfg.axis[m]]);
+        strcat_s(map, t);
     }
     EspStatus st = g_link.Status();
-    char msg[800];
-    _snprintf_s(msg, sizeof(msg), _TRUNCATE,
-        "ESP32 Motion (N motores STEP/DIR)\n\n"
-        "Porta: %s%s%s   Baud: %lu\nMotores no .ini: %d   Motores no ESP32: %d\n%s\n"
-        "Conexão: %s\n\n"
-        "Inversão de STEP/DIR: use Config > Ports and Pins > Motor Outputs (Low Active).\n"
-        "Velocidade/aceleração: Config > Motor Tuning.\n\n"
-        "Abrir o arquivo de configuração (%s) para editar?",
-        g_cfg.port, g_link.IsOpen() ? "  -> conectado em " : "", g_link.IsOpen() ? g_connectedPort : "",
-        g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, mapa,
-        g_link.Connected() ? "OK" : "SEM COMUNICAÇÃO", g_iniPath);
+    char msg[1024];
+    _snprintf_s(msg, sizeof(msg), _TRUNCATE, T(MSG_CFG_BODY),
+        PLUGIN_NAME,
+        g_cfg.port, g_link.IsOpen() ? T(MSG_CFG_CONNECTED_ON) : "", g_link.IsOpen() ? g_connectedPort : "",
+        g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, map,
+        g_link.Connected() ? T(MSG_CFG_STATUS_OK) : T(MSG_CFG_STATUS_NONE), g_iniPath);
     if (MsgBox(msg, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
-        MsgBox("Depois de salvar o arquivo, aperte RESET no Mach3 para reconectar.", MB_OK | MB_ICONINFORMATION);
+        MsgBox(T(MSG_CFG_SAVED), MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -542,20 +522,20 @@ __declspec(dllexport) void Update()
     }
     if (!linkNow && !Engine->EStop) {
         Engine->EStop = true;
-        SetMachError("ESP32: sem comunicação - verifique o cabo USB e a porta COM");
+        SetMachError(MSG_NO_LINK);
     }
-    if (linkNow && !g_linkOk) SetMachError("ESP32 conectado");
+    if (linkNow && !g_linkOk) SetMachError(MSG_LINK_OK);
     g_linkOk = linkNow;
     if (linkNow && g_link.AckLost() && !Engine->EStop) {
         Engine->EStop = true;            // pacote de movimento sem confirmação
         g_link.SendEstop();
-        SetMachError("ESP32 não confirmou um pacote de movimento - E-stop");
+        SetMachError(MSG_ACK_LOST);
     }
     if (linkNow && (st.flags & EPF_ESTOP) && !Engine->EStop) {
         Engine->EStop = true;            // ESP32 entrou em E-stop sozinho
-        if (st.flags & EPF_WATCHDOG)     SetMachError("ESP32: watchdog - o PC ficou sem comunicar. Aperte RESET");
-        else if (st.flags & EPF_SEQ_ERR) SetMachError("ESP32: faltou um pacote de movimento. Aperte RESET");
-        else                             SetMachError("ESP32 em E-stop. Aperte RESET");
+        if (st.flags & EPF_WATCHDOG)     SetMachError(MSG_WATCHDOG);
+        else if (st.flags & EPF_SEQ_ERR) SetMachError(MSG_SEQ_ERR);
+        else                             SetMachError(MSG_ESTOP);
     }
 
     // E-stop

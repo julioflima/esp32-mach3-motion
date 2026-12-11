@@ -120,6 +120,7 @@ Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**:
    - Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`:
      ```ini
      [ESP32]
+     Idioma=EN         ; EN (padrão) ou PT - idioma das mensagens no Mach3
      Porta=AUTO        ; ou fixe uma porta, ex.: COM5
      UltimaPorta=COM5  ; preenchido sozinho; testada primeiro da próxima vez
      Baud=921600
@@ -132,11 +133,24 @@ Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**:
    - A detecção manda um pacote curto de 4 bytes em cada porta livre. Se você tiver outro aparelho serial sensível no PC, fixe a porta (`Porta=COM5`) para não testar as outras.
 5. Configure **Motor Tuning** (passos por unidade, velocidade, aceleração) como sempre. Inversão de STEP/DIR: *Ports and Pins > Motor Outputs > Low Active*.
 
+### Mensagens no Mach3
+Todas as mensagens vêm de um catálogo único (`plugin/Messages.h`), sem acentos, no padrão `ESP32: <o que houve> - <o que fazer>`. Inglês é o padrão; para português use `Idioma=PT` no `.ini` e aperte RESET.
+
+| Situação | EN | PT |
+|---|---|---|
+| Conectou | `ESP32: connected on COM5 - 2 motors` | `ESP32: conectado em COM5 - 2 motores` |
+| Não achou | `ESP32: not found on any COM port - check the USB cable and driver` | `ESP32: nao encontrado em nenhuma porta COM - verifique o cabo USB e o driver` |
+| Cabo caiu | `ESP32: no communication - check the USB cable and COM port` | `ESP32: sem comunicacao - verifique o cabo USB e a porta COM` |
+| Watchdog | `ESP32: watchdog, PC stopped communicating - press RESET` | `ESP32: watchdog, o PC parou de comunicar - aperte RESET` |
+
 ### 3. Testar sem o Mach3
+Feche o Mach3 (a porta COM só pode ser usada por um programa de cada vez) e rode:
 ```bash
 pip install pyserial
-python tools/esp32_test.py COM3 --x 3200 --y -1600
+python tools/esp32_test.py AUTO --steps 3200 -1600            # procura o ESP32 e move motor 1 e 2
+python tools/esp32_test.py COM5 --steps 3200 0 800 --speed 4000 --accel 20000
 ```
+A ferramenta faz o mesmo que o plugin (HELLO, CONFIG, ENABLE, fatias de 4 ms com rampa) e no fim confere se a posição informada pelo ESP32 bate com a pedida.
 
 ---
 

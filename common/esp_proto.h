@@ -30,7 +30,8 @@ enum {
     EP_CONFIG = 0x05,  /* u8 stepInv, u8 dirInv, u8 enInv, u16 sliceUs                     */
     EP_SETPOS = 0x06,  /* u8 N, N x i32: sets the position counters (e.g. after homing)  */
     EP_HELLO  = 0x07,  /* handshake, the ESP32 answers with STATUS_REPLY (+ IO_STATUS, INFO).
-                          Payload (optional, >= 0.8.0): u8 idLen, idLen chars = Mach3 ID   */
+                          Payload (optional, >= 0.8.0): u8 idLen + Mach3 ID,
+                          [u8 len + Mach3 name (PC name), u8 len + Mach3 profile]          */
     /* I/O extension (firmware >= 0.6.0; older firmware ignores these frames): */
     EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 filter (10 us units),
                           u16 pwmHz                                                       */
@@ -94,7 +95,7 @@ enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FA
 #define EP_UDP_PORT            5151   /* discovery: PC broadcasts EP_DISCOVER_QUERY       */
 #define EP_WATCHDOG_WIFI_MS    400
 #define EP_ACK_TIMEOUT_WIFI_MS 400
-#define EP_DISCOVER_QUERY      "ESP32MOTION?"
+#define EP_DISCOVER_QUERY      "ESP32MOTION?"  /* + optional " <Mach3 ID> <name> <profile>" */
 #define EP_DISCOVER_REPLY      "ESP32MOTION"
 /* reply: "ESP32MOTION <name> <fw version> <chip id> <free|busy> <paired Mach3 ID or ->" */
 #define EP_ID_MAX              24     /* Mach3 ID / machine name: up to 24 chars [A-Za-z0-9-] */

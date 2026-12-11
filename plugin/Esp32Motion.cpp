@@ -88,6 +88,7 @@ struct Settings {
     int   wifiBufferMs = 250;
     int   wifiJogBufferMs = 150;
     char  machId[EP_ID_MAX + 1] = "";        // ID of this Mach3 (pairing), created once
+    char  machName[EP_ID_MAX + 1] = "";      // name shown on the board pages (default: computer name)
     char  pairedEsp[8] = "";                 // board ID of the paired ESP32 (e.g. B2C3)
     int   pairOnUsb = 1;                     // connecting by USB pairs the ESP32 with this Mach3
     int   maxRate   = 95000;
@@ -176,6 +177,15 @@ static void LoadSettings()
         _snprintf_s(g_cfg.machId, sizeof(g_cfg.machId), _TRUNCATE, "%s-%04X", base, r);
         WritePrivateProfileStringA("ESP32", "MachId", g_cfg.machId, g_iniPath);
     }
+    GetPrivateProfileStringA("ESP32", "MachName", "", g_cfg.machName, sizeof(g_cfg.machName), g_iniPath);
+    if (!g_cfg.machName[0]) {
+        char pc[MAX_COMPUTERNAME_LENGTH + 1] = "Mach3";
+        DWORD n = sizeof(pc);
+        GetComputerNameA(pc, &n);
+        strncpy_s(g_cfg.machName, pc, _TRUNCATE);
+        WritePrivateProfileStringA("ESP32", "MachName", g_cfg.machName, g_iniPath);
+    }
+    for (char *c = g_cfg.machName; *c; c++) if (*c == ' ') *c = '-';   // one word (sent in the Wi-Fi search)
     GetPrivateProfileStringA("ESP32", "PairedEsp", "", g_cfg.pairedEsp, sizeof(g_cfg.pairedEsp), g_iniPath);
     g_cfg.pairOnUsb = GetPrivateProfileIntA("ESP32", "PairOnUsb", 1, g_iniPath);
 
@@ -498,6 +508,16 @@ static void ResetMotionState()
 }
 
 static bool IsAuto() { return _stricmp(g_cfg.port, "AUTO") == 0; }
+// Mach3 profile name (e.g. Mach3Mill), for the board pages
+static const char *ProfileSafe()
+{
+    static char p[EP_ID_MAX + 1];
+    p[0] = 0;
+    if (ProfileName) strncpy_s(p, ProfileName, _TRUNCATE);
+    for (char *c = p; *c; c++) if (*c == ' ') *c = '_';
+    return p;
+}
+
 // "WIFI" = search Wi-Fi only; "WIFI:B2C3" = that board only
 static bool IsWifiScan() { return _strnicmp(g_cfg.port, "WIFI", 4) == 0 && (g_cfg.port[4] == 0 || g_cfg.port[4] == ':'); }
 static const char *WifiPick() { return (IsWifiScan() && g_cfg.port[4] == ':') ? g_cfg.port + 5 : ""; }
@@ -533,7 +553,7 @@ static DWORD WINAPI ScanThread(LPVOID)
         //  2. otherwise the only board that is free and not paired with another Mach3;
         //  3. several candidates: none (the user chooses: Port=WIFI:<id>, the board page or USB).
         static FoundEsp list[32];
-        int n = SerialLink::Discover(list, 32, 1000);
+        int n = SerialLink::Discover(list, 32, 1000, g_cfg.machId, g_cfg.machName, ProfileSafe());
         const char *want = WifiPick()[0] ? WifiPick() : g_cfg.pairedEsp;
         const char *pick = NULL;
         if (want[0]) {
@@ -569,7 +589,7 @@ static void OpenAndInit(const char *port)
 {
     g_n = g_cfg.motors;
     g_link.SetAxes(g_n);
-    g_link.SetClientId(g_cfg.machId);
+    g_link.SetClientId(g_cfg.machId, g_cfg.machName, ProfileSafe());
     if (!g_link.Open(port, g_cfg.baud)) return;
 
     // wait for the first status (up to 1.5 s: opening the port may reset the ESP32)
@@ -897,7 +917,7 @@ __declspec(dllexport) void Config()
         g_cfg.port, g_link.IsOpen() ? T(MSG_CFG_CONNECTED_ON) : "", g_link.IsOpen() ? g_connectedPort : "",
         g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, map,
         g_link.Connected() ? T(MSG_CFG_STATUS_OK) : T(MSG_CFG_STATUS_NONE),
-        g_cfg.machId, g_cfg.pairedEsp[0] ? g_cfg.pairedEsp : "-", g_iniPath);
+        g_cfg.machName, g_cfg.machId, g_cfg.pairedEsp[0] ? g_cfg.pairedEsp : "-", g_iniPath);
     if (MsgBox(msg, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
         MsgBox(T(MSG_CFG_SAVED), MB_OK | MB_ICONINFORMATION);

@@ -67,9 +67,15 @@ public:
     // Lists the existing COM ports (Windows registry), without duplicates.
     static int ListPorts(char ports[][32], int max);
     // Wi-Fi discovery: UDP broadcast, lists the ESP32s that answered.
-    static int Discover(FoundEsp *out, int max, DWORD timeoutMs);
-    // ID of this Mach3, sent in HELLO (pairing). Set before Open.
-    void SetClientId(const char *id) { strncpy_s(m_clientId, id, _TRUNCATE); }
+    // The query carries this Mach3's ID, name and profile, so the boards can list it on their page.
+    static int Discover(FoundEsp *out, int max, DWORD timeoutMs, const char *id, const char *name, const char *profile);
+    // Identity of this Mach3, sent in HELLO (pairing). Set before Open.
+    void SetClientId(const char *id, const char *name, const char *profile)
+    {
+        strncpy_s(m_clientId, id, _TRUNCATE);
+        strncpy_s(m_clientName, name, _TRUNCATE);
+        strncpy_s(m_clientProfile, profile, _TRUNCATE);
+    }
     void SendPair(const char *id);       // pair the ESP32 with this ID (USB only; "" = unpair)
     EspInfo Info();
     void Close();
@@ -122,6 +128,8 @@ private:
     IoStatus  m_io;
     EspInfo   m_info;
     char      m_clientId[EP_ID_MAX + 1] = "";
+    char      m_clientName[EP_ID_MAX + 1] = "";
+    char      m_clientProfile[EP_ID_MAX + 1] = "";
     void      SendHello();
     ep_parser m_parser;
     int      m_axes = 2;

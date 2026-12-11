@@ -3,9 +3,9 @@
 Always use the DLL and the firmware **from the same version**.
 
 ## v0.8.0 - 2026-12-11
-- **Pairing between Mach3 and ESP32**, for several machines on one network. Each Mach3 gets an ID (`MachId`), each board has an ID from its MAC. Pair on the board page (confirmed by pressing BOOT within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
+- **Pairing between Mach3 and ESP32**, for several machines on one network. Each Mach3 gets an ID (`MachId`) and a name (`MachName`, the computer name), each board has an ID from its MAC. Pair on the board page (confirmed by pressing BOOT within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
 - Wi-Fi selection: the paired board; else the only free unpaired board; several candidates -> no automatic connection and a message listing them; `Port=WIFI:<board id>` picks one.
-- **Board page**: board ID, paired Mach3, list of the Mach3 that connected (with Pair buttons), list of all ESP32 Motion boards on the network with links, **machine name** setting (`http://<name>.local`).
+- **Board page**: board ID, paired Mach3, list of the Mach3 on the network with their name, profile and ID, also those only searching (with Pair buttons), list of all ESP32 Motion boards on the network with links, **machine name** setting (`http://<name>.local`).
 - Protocol: `HELLO` carries the Mach3 ID, new `PAIR` (USB only) and `INFO` frames, `EPIO_DENIED` flag, longer discovery reply. USB works as before with older plugins; over Wi-Fi a paired board needs plugin 0.8.0.
 - BOOT 3 s at power on now also clears the pairing and the machine name.
 

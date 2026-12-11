@@ -48,12 +48,12 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_SEQ_ERR          */ "ESP32: motion packet lost - press RESET",
     /* MSG_ESTOP            */ "ESP32: in E-stop - press RESET",
     /* MSG_CFG_BODY: name, port, "connected on", connected port, baud, motors in .ini,
-       motors on ESP32, motor map, link status, Mach3 ID, paired ESP32, .ini path */
+       motors on ESP32, motor map, link status, Mach3 name, Mach3 ID, paired ESP32, .ini path */
     "%s\n\n"
     "Port: %s%s%s   Baud: %lu   (AUTO = USB then Wi-Fi, WIFI, COMx or TCP:address)\n"
     "Motors in .ini: %d   Motors on ESP32: %d\n%s\n"
     "Link: %s\n"
-    "This Mach3 ID: %s   Paired ESP32: %s\n"
+    "This Mach3: %s [ID %s]   Paired ESP32: %s\n"
     "I/O: port 1 pins 1-4 = IN1-IN4 and OUT1-OUT4, MPG = port 1 pins 10 (A) and 11 (B)\n\n"
     "STEP/DIR inversion: Config > Ports and Pins > Motor Outputs (Low Active).\n"
     "Speed/acceleration: Config > Motor Tuning.\n\n"

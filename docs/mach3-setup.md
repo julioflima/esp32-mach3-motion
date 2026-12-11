@@ -31,6 +31,7 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 | `BufferMs` | `80` | motion kept ahead of the machine during G-code (= Feed Hold / Stop delay) |
 | `JogBufferMs` | `40` | the same while jogging (coasting after a key is released) |
 | `MachId` | created once | ID of this Mach3 for pairing (computer name + 4 hex digits) |
+| `MachName` | computer name | name of this Mach3 shown on the board pages (one word) |
 | `PairedEsp` | - | board ID of the paired ESP32, filled in automatically |
 | `PairOnUsb` | `1` | `1` = connecting an ESP32 by USB pairs it with this Mach3 |
 | `WifiBufferMs` | `250` | `BufferMs` used when the link is Wi-Fi ([wifi.md](wifi.md)) |

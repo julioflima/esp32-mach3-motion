@@ -184,7 +184,7 @@ int SerialLink::ListPorts(char ports[][32], int max)
     return count;
 }
 
-int SerialLink::Discover(FoundEsp *out, int max, DWORD timeoutMs)
+int SerialLink::Discover(FoundEsp *out, int max, DWORD timeoutMs, const char *id, const char *name, const char *profile)
 {
     if (!NetInit()) return 0;
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -195,7 +195,9 @@ int SerialLink::Discover(FoundEsp *out, int max, DWORD timeoutMs)
     to.sin_family = AF_INET;
     to.sin_port = htons(EP_UDP_PORT);
     to.sin_addr.s_addr = INADDR_BROADCAST;
-    const char *q = EP_DISCOVER_QUERY;
+    char q[128];
+    _snprintf_s(q, sizeof(q), _TRUNCATE, "%s %s %s %s", EP_DISCOVER_QUERY, id && id[0] ? id : "-",
+                name && name[0] ? name : "-", profile && profile[0] ? profile : "-");
     int count = 0;
     DWORD start = GetTickCount(), lastSend = 0;
     while (GetTickCount() - start < timeoutMs && count < max) {
@@ -278,11 +280,16 @@ bool SerialLink::Open(const char *port, DWORD baud)
 
 void SerialLink::SendHello()
 {
-    uint8_t p[1 + EP_ID_MAX];
-    uint8_t n = (uint8_t)strlen(m_clientId);
-    p[0] = n;
-    memcpy(p + 1, m_clientId, n);
-    WriteFrame(EP_HELLO, p, (uint8_t)(1 + n));
+    uint8_t p[3 * (1 + EP_ID_MAX)];
+    int k = 0;
+    const char *f[3] = { m_clientId, m_clientName, m_clientProfile };
+    for (int i = 0; i < 3; i++) {
+        uint8_t n = (uint8_t)strnlen(f[i], EP_ID_MAX);
+        p[k++] = n;
+        memcpy(p + k, f[i], n);
+        k += n;
+    }
+    WriteFrame(EP_HELLO, p, (uint8_t)k);
 }
 
 void SerialLink::SendPair(const char *id)

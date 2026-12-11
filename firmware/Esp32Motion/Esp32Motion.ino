@@ -199,11 +199,12 @@ static char chipId[8];                              /* last 4 hex digits of the 
 static char machineName[EP_ID_MAX + 1] = "esp32-motion";   /* http://<name>.local */
 static char pairedId[EP_ID_MAX + 1] = "";           /* Mach3 ID this ESP32 is paired with */
 static char helloId[2][EP_ID_MAX + 1];              /* Mach3 ID last seen on each link */
+enum { SEEN_USB = 0, SEEN_TCP = 1, SEEN_SEARCH = 2 };  /* how a Mach3 was seen */
 static bool tcpDenied = false;                      /* the Wi-Fi client is not the paired Mach3 */
 static uint32_t lastUsbMs = 0;                      /* last valid frame over USB */
 
 /* Mach3 instances that talked to this ESP32 (shown on the page) */
-struct SeenMach3 { char id[EP_ID_MAX + 1]; uint8_t link; uint32_t ip; uint32_t ms; bool denied; };
+struct SeenMach3 { char id[EP_ID_MAX + 1]; char name[EP_ID_MAX + 1]; char prof[EP_ID_MAX + 1]; uint8_t link; uint32_t ip; uint32_t ms; bool denied; };
 static SeenMach3 seen[6];
 
 static void cleanId(const char *in, int n, char *out)
@@ -216,24 +217,32 @@ static void cleanId(const char *in, int n, char *out)
     out[k] = 0;
 }
 
-static void readId(const uint8_t *b, int len, char *out)
+/* reads one "u8 len + chars" field at *k */
+static void readField(const uint8_t *b, int len, int *k, char *out)
 {
     out[0] = 0;
-    if (len < 1) return;
-    int n = b[0];
-    if (n > len - 1) n = len - 1;
-    cleanId((const char *)b + 1, n, out);
+    if (*k >= len) return;
+    int n = b[(*k)++];
+    if (n > len - *k) n = len - *k;
+    cleanId((const char *)b + *k, n, out);
+    *k += n;
 }
 
-static void noteSeen(const char *id, uint8_t link, uint32_t ip, bool denied)
+static void readId(const uint8_t *b, int len, char *out) { int k = 0; readField(b, len, &k, out); }
+
+static void noteSeen(const char *id, const char *name, const char *prof, uint8_t link, uint32_t ip, bool denied)
 {
     if (!id[0]) return;
-    int slot = 0;
-    for (int i = 0; i < 6; i++) {
-        if (strcmp(seen[i].id, id) == 0 && seen[i].link == link) { slot = i; break; }
-        if (seen[i].ms < seen[slot].ms) slot = i;          /* else replace the oldest */
-    }
+    int slot = -1;
+    for (int i = 0; i < 6 && slot < 0; i++) if (strcmp(seen[i].id, id) == 0) slot = i;   /* one row per Mach3 */
+    if (slot < 0) { slot = 0; for (int i = 1; i < 6; i++) if (seen[i].ms < seen[slot].ms) slot = i; }  /* oldest */
+    /* a search does not hide a real connection seen in the last 5 s */
+    if (link == SEEN_SEARCH && seen[slot].ms && strcmp(seen[slot].id, id) == 0 && seen[slot].link != SEEN_SEARCH &&
+        millis() - seen[slot].ms < 5000) return;
+    bool fresh = strcmp(seen[slot].id, id) != 0;
     strcpy(seen[slot].id, id);
+    if (name[0] || fresh) strcpy(seen[slot].name, name);
+    if (prof[0] || fresh) strcpy(seen[slot].prof, prof);
     seen[slot].link = link;
     seen[slot].ip = ip;
     seen[slot].ms = millis() | 1;
@@ -461,7 +470,11 @@ static void handleFrame(uint8_t link)
     if (link == LINK_USB) lastUsbMs = millis();
 
     if (parser.type == EP_HELLO) {
-        readId(b, parser.len, helloId[link]);
+        char nm[EP_ID_MAX + 1], pf[EP_ID_MAX + 1];
+        int k = 0;
+        readField(b, parser.len, &k, helloId[link]);
+        readField(b, parser.len, &k, nm);
+        readField(b, parser.len, &k, pf);
         uint32_t ip = 0;
 #if WIFI_ENABLE
         if (link == LINK_TCP) {
@@ -470,7 +483,7 @@ static void handleFrame(uint8_t link)
             tcpDenied = pairedId[0] && strcmp(helloId[link], pairedId) != 0;
         }
 #endif
-        noteSeen(helloId[link], link, ip, link == LINK_TCP && tcpDenied);
+        noteSeen(helloId[link], nm, pf, link == LINK_TCP ? SEEN_TCP : SEEN_USB, ip, link == LINK_TCP && tcpDenied);
         if (link == LINK_TCP && tcpDenied) { sendStatus(link); sendInfo(link); return; }
     }
     if (parser.type == EP_PAIR) {
@@ -720,19 +733,23 @@ static void webPage(const String &note)
              (pendingPair[0] ? String("pair with ") + pendingPair : String("unpair")) + ". Then reload this page.</p>";
 
     /* Mach3 instances */
-    h += F("<h3>Mach3 that connected</h3><table><tr><th>Mach3 ID</th><th>Link</th><th>Last</th><th>State</th></tr>");
+    h += F("<h3>Mach3 on this network</h3><table><tr><th>Mach3</th><th>Link</th><th>Last</th><th>State</th></tr>");
     bool any = false;
     for (int i = 0; i < 6; i++) {
         if (!seen[i].ms) continue;
         any = true;
-        bool active = (seen[i].link == activeLink) && strcmp(helloId[activeLink], seen[i].id) == 0 &&
+        bool active = seen[i].link != SEEN_SEARCH && (seen[i].link == activeLink) && strcmp(helloId[activeLink], seen[i].id) == 0 &&
                       (seen[i].link == LINK_USB ? (lastUsbMs && millis() - lastUsbMs < 1000) : (tcpClient && tcpClient.connected()));
-        h += String("<tr><td>") + seen[i].id + (strcmp(seen[i].id, pairedId) == 0 ? " *" : "") + "</td><td>" +
-             (seen[i].link == LINK_USB ? String("USB") : String("Wi-Fi ") + IPAddress(seen[i].ip).toString()) + "</td><td>" + ago(seen[i].ms) + "</td><td>" +
-             String(seen[i].denied ? "<span class='bad'>refused (not paired)</span>" : (active ? "<span class='ok'>connected</span>" : "-")) + "</td></tr>";
+        String who = String("<b>") + (seen[i].name[0] ? seen[i].name : seen[i].id) + "</b>";
+        if (seen[i].prof[0]) who += String(" (") + seen[i].prof + ")";
+        who += String("<br><small>") + seen[i].id + "</small>";
+        h += String("<tr><td>") + who + (strcmp(seen[i].id, pairedId) == 0 ? " *" : "") + "</td><td>" +
+             (seen[i].link == SEEN_USB ? String("USB") : String("Wi-Fi ") + IPAddress(seen[i].ip).toString() +
+              (seen[i].link == SEEN_SEARCH ? "<br><small>searching</small>" : "")) + "</td><td>" + ago(seen[i].ms) + "</td><td>" +
+             String(seen[i].denied ? "<span class='bad'>not paired here</span>" : (active ? "<span class='ok'>connected</span>" : "-")) + "</td></tr>";
         if (strcmp(seen[i].id, pairedId) != 0)
             h += String("<tr><td colspan='4'><form method='POST' action='/pair'><input type='hidden' name='id' value='") + seen[i].id +
-                 "'><button style='padding:6px'>Pair with " + seen[i].id + "</button></form></td></tr>";
+                 "'><button style='padding:6px'>Pair with " + (seen[i].name[0] ? seen[i].name : seen[i].id) + "</button></form></td></tr>";
     }
     if (!any) h += F("<tr><td colspan='4'>none yet</td></tr>");
     h += F("</table><small>* = paired. Pair here (then press BOOT on the board), or connect that Mach3 by USB once.</small>");
@@ -896,6 +913,11 @@ static void pollWifi()
         char q[128] = { 0 };
         udp.read((uint8_t *)q, sizeof(q) - 1);
         if (strncmp(q, EP_DISCOVER_QUERY, strlen(EP_DISCOVER_QUERY)) == 0) {
+            /* a Mach3 searching: remember it (with its name) for the list on the page */
+            char sid[32] = "", snm[32] = "", spf[32] = "", cid[EP_ID_MAX + 1], cnm[EP_ID_MAX + 1], cpf[EP_ID_MAX + 1];
+            sscanf(q + strlen(EP_DISCOVER_QUERY), "%31s %31s %31s", sid, snm, spf);
+            cleanId(sid, strlen(sid), cid); cleanId(snm, strlen(snm), cnm); cleanId(spf, strlen(spf), cpf);
+            if (cid[0]) noteSeen(cid, cnm, cpf, SEEN_SEARCH, (uint32_t)udp.remoteIP(), pairedId[0] && strcmp(cid, pairedId) != 0);
             char a[128];
             int an = snprintf(a, sizeof(a), "%s %s %s %s %s %s", EP_DISCOVER_REPLY, machineName, FW_VERSION, chipId,
                               deviceBusy() ? "busy" : "free", pairedId[0] ? pairedId : "-");

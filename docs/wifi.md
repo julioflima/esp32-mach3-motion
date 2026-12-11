@@ -48,7 +48,7 @@ Press **RESET** in Mach3. The status line shows `ESP32: connected on TCP:192.168
 
 ## 3. Several machines on one network: pairing
 
-Every **Mach3** has an ID, created the first time the plugin runs (computer name + 4 hex digits, e.g. `OFICINA-7A31`, key `MachId` in the `.ini`). Every **ESP32** has a board ID from its factory MAC (e.g. `B2C3`), shown on its page and in its setup network name. A board can be **paired** with one Mach3; the pairing is kept in the ESP32 flash after power off.
+Every **Mach3** has an ID, created the first time the plugin runs (computer name + 4 hex digits, e.g. `OFICINA-7A31`, key `MachId` in the `.ini`), and a name shown on the board pages (`MachName`, the computer name by default) together with its Mach3 profile (e.g. `Mach3Mill`). Every **ESP32** has a board ID from its factory MAC (e.g. `B2C3`), shown on its page and in its setup network name. A board can be **paired** with one Mach3; the pairing is kept in the ESP32 flash after power off.
 
 | Situation | What the plugin does over Wi-Fi |
 |---|---|
@@ -59,7 +59,7 @@ Every **Mach3** has an ID, created the first time the plugin runs (computer name
 | `Port=WIFI:B2C3` | only that board |
 
 **How to pair** (two ways, either one):
-1. **On the board page**: the list *Mach3 that connected* shows every Mach3 that tried to connect. Tap **Pair with ...**, then press the **BOOT** button on the ESP32 within 30 s. The BOOT press proves you are at the machine.
+1. **On the board page**: the list *Mach3 on this network* shows every Mach3 that searched for a board or connected to it, with its name, profile and ID, before any pairing. Tap **Pair with ...**, then press the **BOOT** button on the ESP32 within 30 s. The BOOT press proves you are at the machine.
 2. **By USB**: connect that Mach3 to the ESP32 with the USB cable once. The plugin pairs the board with itself (turn this off with `PairOnUsb=0`).
 
 **How to unpair**: **Unpair** on the board page (+ BOOT within 30 s), pairing it with another Mach3 (page or USB), or holding BOOT for 3 s while powering on (this also forgets the Wi-Fi network and the machine name). On the PC side, delete the `PairedEsp=` line in the `.ini`.

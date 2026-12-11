@@ -1,5 +1,5 @@
 /*
- * esp_proto.h — Protocolo serial Mach3 <-> ESP32 (2 eixos, step/dir)
+ * esp_proto.h — Protocolo serial Mach3 <-> ESP32 (1 a 6 motores, step/dir)
  * Compartilhado pelo plugin (Windows/MSVC) e pelo firmware (ESP32/Arduino).
  *
  * Quadro:  [0xA5] [tipo] [len] [payload ... len bytes] [crc8]
@@ -15,27 +15,29 @@
 #define EP_SYNC          0xA5
 #define EP_MAX_PAYLOAD   200
 #define EP_MAX_FRAME     (EP_MAX_PAYLOAD + 4)
-#define EP_AXES          2
-#define EP_MAX_SLICES    48      /* fatias por pacote MOVE: 2 + 48*4 = 194 bytes */
+#define EP_MAX_AXES      6       /* N motores: 1..6 (limite de eixos do Mach3)    */
+/* fatias por pacote MOVE para N eixos: 3 + n*N*2 <= EP_MAX_PAYLOAD */
+#define EP_SLICES_PER_PACKET(axes) ((EP_MAX_PAYLOAD - 3) / (2 * (axes)))
 #define EP_DEVICE_RING   1024    /* tamanho do buffer de fatias no ESP32 (MC_RING)  */
 #define EP_DEFAULT_SLICE_US 4000 /* fatia de 4 ms (mesmo ExTime usado no plugin)   */
 
 /* Tipos de pacote: PC -> ESP32 */
 enum {
-    EP_MOVE   = 0x01,  /* u8 seq, u8 n, n x (i16 dX, i16 dY): passos por fatia de tempo   */
+    EP_MOVE   = 0x01,  /* u8 seq, u8 n, u8 N, n x N x i16: passos de cada eixo por fatia */
     EP_STATUS = 0x02,  /* (vazio) pede um STATUS_REPLY                                     */
     EP_ESTOP  = 0x03,  /* (vazio) para tudo e limpa o buffer                               */
     EP_ENABLE = 0x04,  /* u8 on: 1 liga, 0 desliga (também limpa E-stop quando 1)          */
     EP_CONFIG = 0x05,  /* u8 stepInv, u8 dirInv, u8 enInv, u16 sliceUs                     */
-    EP_SETPOS = 0x06,  /* i32 X, i32 Y: redefine contadores de posição (ex.: após home)    */
+    EP_SETPOS = 0x06,  /* u8 N, N x i32: redefine contadores de posição (ex.: após home)  */
     EP_HELLO  = 0x07   /* (vazio) handshake, ESP32 responde STATUS_REPLY                   */
 };
 
 /* Tipos de pacote: ESP32 -> PC */
 enum {
-    EP_STATUS_REPLY = 0x82 /* u16 livre, u8 lastSeq, u8 flags, i32 X, i32 Y, u16 underruns */
+    EP_STATUS_REPLY = 0x82 /* u16 livre, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
 };
-#define EP_STATUS_LEN 14
+#define EP_STATUS_HDR 7
+#define EP_STATUS_LEN(axes) (EP_STATUS_HDR + 4 * (axes))
 
 /* Bits de flags no STATUS_REPLY */
 #define EPF_ESTOP     0x01

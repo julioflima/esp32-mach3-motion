@@ -5,14 +5,17 @@
 #include <deque>
 #include "../common/esp_proto.h"
 
+struct Slice { int16_t d[EP_MAX_AXES]; };
+
 struct EspStatus {
     bool     valid = false;
     uint16_t freeSlices = 0;
     uint8_t  lastSeq = 0;
     uint8_t  flags = 0;
-    int32_t  pos[EP_AXES] = {0, 0};
     uint16_t underruns = 0;
-    DWORD    tick = 0;           // GetTickCount() do último status recebido
+    uint8_t  axes = 0;                       // motores que o ESP32 informa ter
+    int32_t  pos[EP_MAX_AXES] = {0};
+    DWORD    tick = 0;                       // GetTickCount() do último status
 };
 
 class SerialLink {
@@ -24,8 +27,12 @@ public:
     void Close();
     bool IsOpen() const { return m_h != INVALID_HANDLE_VALUE; }
 
-    // Fila de fatias (passos por fatia de tempo) a enviar ao ESP32.
-    void QueueSlice(int16_t dx, int16_t dy);
+    // Quantos motores mandar em cada fatia (1..6). Defina antes de enfileirar.
+    void SetAxes(int axes);
+    int  Axes() const { return m_axes; }
+
+    // Fila de fatias (passos por fatia de tempo, por motor) a enviar ao ESP32.
+    void QueueSlice(const Slice &s);
     size_t Queued();
     void ClearQueue();
 
@@ -33,10 +40,10 @@ public:
     void SendEstop();
     void SendEnable(bool on);
     void SendConfig(uint8_t stepInv, uint8_t dirInv, uint8_t enInv, uint16_t sliceUs);
-    void SendSetPos(int32_t x, int32_t y);
+    void SendSetPos(const int32_t *pos, int axes);
 
     EspStatus Status();
-    int DeviceBuffered();        // fatias no ESP32 (estimado, inclui as em voo)
+    int  DeviceBuffered();       // fatias no ESP32 (estimado, inclui as em voo)
     bool Connected();            // recebeu status nos últimos 500 ms
 
 private:
@@ -48,12 +55,12 @@ private:
     HANDLE m_h = INVALID_HANDLE_VALUE;
     HANDLE m_thread = NULL;
     volatile bool m_stop = false;
-    CRITICAL_SECTION m_cs;       // protege m_q e m_status
+    CRITICAL_SECTION m_cs;       // protege m_q, m_status, m_inFlight
     CRITICAL_SECTION m_wcs;      // serializa escritas na porta
-    std::deque<uint32_t> m_q;    // (dx & 0xFFFF) | (dy << 16)
+    std::deque<Slice> m_q;
     EspStatus m_status;
     ep_parser m_parser;
+    int      m_axes = 2;
     uint8_t  m_seq = 0;
     int      m_inFlight = 0;     // fatias enviadas ainda não refletidas no "free"
-    uint8_t  m_ackSeq = 0;
 };

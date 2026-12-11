@@ -1,4 +1,4 @@
-// Esp32Motion.cpp — Plugin de movimento externo para Mach3: 2 motores via ESP32 (USB serial).
+// Esp32Motion.cpp — Plugin de movimento externo para Mach3: N motores (1 a 6) via ESP32 (USB serial).
 //
 // Como funciona:
 //   * O Mach3 roda em modo EX_VMS: a cada fatia de tempo (ExTime = 4 ms) ele coloca em
@@ -28,7 +28,7 @@
 
 #include "SerialLink.h"
 
-#define PLUGIN_NAME   "ESP32-Motion-2eixos-v0.1"
+#define PLUGIN_NAME   "ESP32-Motion-v0.2"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
 #define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
 #define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s
@@ -65,7 +65,8 @@ static char               *ProfileName;
 struct Settings {
     char  port[32]  = "COM3";
     DWORD baud      = 921600;
-    int   axis[2]   = { 0, 1 };   // eixo do Mach3 para o motor 1 e motor 2 (0=X 1=Y 2=Z 3=A)
+    int   motors    = 2;                     // quantos motores usar (1..6)
+    int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // eixo do Mach3 de cada motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
     int   enableInv = 1;          // ENABLE ativo em nível baixo (padrão da maioria dos drivers)
 };
 static Settings g_cfg;
@@ -83,16 +84,27 @@ static void LoadSettings()
     if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {
         WritePrivateProfileStringA("ESP32", "Porta", "COM3", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Baud", "921600", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motores", "2", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EixoMotor1", "0", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EixoMotor2", "1", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "EixoMotor3", "2", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "EixoMotor4", "3", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "EixoMotor5", "4", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "EixoMotor6", "5", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EnableInvertido", "1", g_iniPath);
     }
     GetPrivateProfileStringA("ESP32", "Porta", "COM3", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
     g_cfg.baud      = GetPrivateProfileIntA("ESP32", "Baud", 921600, g_iniPath);
-    g_cfg.axis[0]   = GetPrivateProfileIntA("ESP32", "EixoMotor1", 0, g_iniPath);
-    g_cfg.axis[1]   = GetPrivateProfileIntA("ESP32", "EixoMotor2", 1, g_iniPath);
+    g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motores", 2, g_iniPath);
+    if (g_cfg.motors < 1) g_cfg.motors = 1;
+    if (g_cfg.motors > EP_MAX_AXES) g_cfg.motors = EP_MAX_AXES;
+    for (int i = 0; i < EP_MAX_AXES; i++) {
+        char key[16];
+        _snprintf_s(key, sizeof(key), _TRUNCATE, "EixoMotor%d", i + 1);
+        g_cfg.axis[i] = GetPrivateProfileIntA("ESP32", key, i, g_iniPath);
+        if (g_cfg.axis[i] < 0 || g_cfg.axis[i] > 5) g_cfg.axis[i] = i;
+    }
     g_cfg.enableInv = GetPrivateProfileIntA("ESP32", "EnableInvertido", 1, g_iniPath);
-    for (int i = 0; i < 2; i++) if (g_cfg.axis[i] < 0 || g_cfg.axis[i] > 5) g_cfg.axis[i] = i;
 }
 
 // ---------------------------------------------------------------------------------
@@ -106,8 +118,9 @@ static DWORD  g_lastOpenTry = 0;
 
 static int    g_inMotion = 0;
 static int    g_waitGcodeIdle = 0;
-static double g_fracAcc[2];      // passos fracionários acumulados (G-code)
-static long long g_fracSent[2];
+static int    g_n = 2;           // motores em uso = min(Motores do .ini, motores do ESP32)
+static double g_fracAcc[EP_MAX_AXES];      // passos fracionários acumulados (G-code)
+static long long g_fracSent[EP_MAX_AXES];
 
 enum Seq { SEQ_IDLE, SEQ_WAIT_IDLE, SEQ_DWELL };
 static Seq    g_seq = SEQ_IDLE;
@@ -116,7 +129,7 @@ static DWORD  g_dwellStart, g_dwellMs;
 // Jog (perfil trapezoidal gerado no PC)
 struct Jog {
     bool   active = false, stopping = false;
-    int    motor = -1;           // 0 ou 1
+    int    motor = -1;           // 0..g_n-1
     int    machAxis = -1;
     int    sign = 1;
     double vmax = 0, acc = 0, v = 0, frac = 0;
@@ -141,7 +154,7 @@ static void SetMachError(const char *msg)
 
 static int MotorOfMachAxis(int machAxis)
 {
-    for (int m = 0; m < 2; m++) if (g_cfg.axis[m] == machAxis) return m;
+    for (int m = 0; m < g_n; m++) if (g_cfg.axis[m] == machAxis) return m;
     return -1;
 }
 
@@ -151,15 +164,22 @@ static bool DeviceIdle()
     return g_link.Queued() == 0 && g_link.DeviceBuffered() == 0 && !(s.flags & EPF_MOVING);
 }
 
+static void CurrentMachPos(int32_t p[EP_MAX_AXES])
+{
+    for (int m = 0; m < EP_MAX_AXES; m++) p[m] = (m < g_n) ? Engine->Axis[g_cfg.axis[m]].Index : 0;
+}
+
 static void SendConfigAndSync()
 {
     uint8_t stepInv = 0, dirInv = 0;
-    for (int m = 0; m < 2; m++) {
+    for (int m = 0; m < g_n; m++) {
         if (Engine->Axis[g_cfg.axis[m]].StepNegate) stepInv |= (uint8_t)(1 << m);
         if (Engine->Axis[g_cfg.axis[m]].DirNegate)  dirInv  |= (uint8_t)(1 << m);
     }
     g_link.SendConfig(stepInv, dirInv, (uint8_t)g_cfg.enableInv, EP_DEFAULT_SLICE_US);
-    g_link.SendSetPos(Engine->Axis[g_cfg.axis[0]].Index, Engine->Axis[g_cfg.axis[1]].Index);
+    int32_t p[EP_MAX_AXES];
+    CurrentMachPos(p);
+    g_link.SendSetPos(p, g_n);
 }
 
 static void ResetMotionState()
@@ -167,7 +187,7 @@ static void ResetMotionState()
     g_link.ClearQueue();
     g_inMotion = 0;
     g_waitGcodeIdle = 0;
-    for (int m = 0; m < 2; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
+    for (int m = 0; m < EP_MAX_AXES; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
     if (g_jog.active && g_jog.machAxis >= 0) Engine->Axis[g_jog.machAxis].Jogging = false;
     g_jog = Jog();
     Engine->Jogging = false;
@@ -182,8 +202,19 @@ static void TryOpenLink()
     if (g_link.IsOpen()) return;
     if (GetTickCount() - g_lastOpenTry < 2000) return;
     g_lastOpenTry = GetTickCount();
+    g_n = g_cfg.motors;
+    g_link.SetAxes(g_n);
     if (g_link.Open(g_cfg.port, g_cfg.baud)) {
-        Sleep(50);
+        // espera o primeiro status para saber quantos motores o ESP32 tem
+        for (int i = 0; i < 40 && !g_link.Status().valid; i++) Sleep(10);
+        EspStatus st = g_link.Status();
+        if (st.valid && st.axes >= 1 && st.axes < g_n) {
+            char m[128];
+            _snprintf_s(m, sizeof(m), _TRUNCATE, "ESP32 tem %d motor(es); usando %d (Motores=%d no .ini)", st.axes, st.axes, g_cfg.motors);
+            SetMachError(m);
+            g_n = st.axes;
+        }
+        g_link.SetAxes(g_n);
         SendConfigAndSync();
         if (!Engine->EStop) g_link.SendEnable(true);
     }
@@ -202,17 +233,17 @@ static void PumpGcode()
             int idx = Engine->TrajIndex;
             const GMoves &mv = MainPlanner->Movements[idx];
             const double e[6] = { mv.ex, mv.ey, mv.ez, mv.ea, mv.eb, mv.ec };
-            int16_t d[2];
-            for (int m = 0; m < 2; m++) {
+            Slice sl = {};
+            for (int m = 0; m < g_n; m++) {
                 g_fracAcc[m] += e[g_cfg.axis[m]];
                 long long target = llround(g_fracAcc[m]);
                 long long delta = target - g_fracSent[m];
                 if (delta >  32000) delta =  32000;
                 if (delta < -32000) delta = -32000;
                 g_fracSent[m] += delta;
-                d[m] = (int16_t)delta;
+                sl.d[m] = (int16_t)delta;
             }
-            g_link.QueueSlice(d[0], d[1]);
+            g_link.QueueSlice(sl);
             Engine->DisplayLine = Engine->Trajectories[idx].ID;
             Engine->TrajIndex = (idx + 1) & 0xFFF;
             g_inMotion = 1;
@@ -243,9 +274,9 @@ static void PumpJog()
         g_jog.frac += g_jog.v * SLICE_S;
         int n = (int)g_jog.frac;
         g_jog.frac -= n;
-        int16_t d[2] = { 0, 0 };
-        d[g_jog.motor] = (int16_t)(n * g_jog.sign);
-        g_link.QueueSlice(d[0], d[1]);
+        Slice sl = {};
+        sl.d[g_jog.motor] = (int16_t)(n * g_jog.sign);
+        g_link.QueueSlice(sl);
     }
 
     if (g_jog.stopping && g_jog.v <= 0 && DeviceIdle()) {
@@ -264,7 +295,7 @@ static void HandleSequences()
     if (g_waitGcodeIdle && DeviceIdle()) {
         g_waitGcodeIdle = 0;
         g_inMotion = 0;
-        for (int m = 0; m < 2; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
+        for (int m = 0; m < EP_MAX_AXES; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
         MainPlanner->ExternalStill = true;    // diz ao Mach3 que o movimento terminou
     }
 
@@ -329,15 +360,23 @@ __declspec(dllexport) void PostInitControl()
 __declspec(dllexport) void Config()
 {
     LoadSettings();
-    char msg[600];
+    static const char *nomes = "XYZABC";
+    char mapa[128] = "";
+    for (int m = 0; m < g_cfg.motors; m++) {
+        char t[24];
+        _snprintf_s(t, sizeof(t), _TRUNCATE, "Motor %d = %c   ", m + 1, nomes[g_cfg.axis[m]]);
+        strcat_s(mapa, t);
+    }
+    EspStatus st = g_link.Status();
+    char msg[800];
     _snprintf_s(msg, sizeof(msg), _TRUNCATE,
-        "ESP32 Motion (2 motores STEP/DIR)\n\n"
-        "Porta: %s   Baud: %lu\nMotor 1 = eixo %d   Motor 2 = eixo %d (0=X 1=Y 2=Z 3=A)\n"
+        "ESP32 Motion (N motores STEP/DIR)\n\n"
+        "Porta: %s   Baud: %lu\nMotores no .ini: %d   Motores no ESP32: %d\n%s\n"
         "Conexão: %s\n\n"
         "Inversão de STEP/DIR: use Config > Ports and Pins > Motor Outputs (Low Active).\n"
         "Velocidade/aceleração: Config > Motor Tuning.\n\n"
         "Abrir o arquivo de configuração (%s) para editar?",
-        g_cfg.port, g_cfg.baud, g_cfg.axis[0], g_cfg.axis[1],
+        g_cfg.port, g_cfg.baud, g_cfg.motors, st.valid ? st.axes : 0, mapa,
         g_link.Connected() ? "OK" : "SEM COMUNICAÇÃO", g_iniPath);
     if (MessageBoxA(NULL, msg, PLUGIN_NAME, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
         ShellExecuteA(NULL, "open", "notepad.exe", g_iniPath, NULL, SW_SHOWNORMAL);
@@ -360,10 +399,8 @@ __declspec(dllexport) void Update()
 
     // Posição real -> DROs
     EspStatus st = g_link.Status();
-    if (st.valid) {
-        Engine->Axis[g_cfg.axis[0]].Index = st.pos[0];
-        Engine->Axis[g_cfg.axis[1]].Index = st.pos[1];
-    }
+    if (st.valid)
+        for (int m = 0; m < g_n && m < st.axes; m++) Engine->Axis[g_cfg.axis[m]].Index = st.pos[m];
 
     // Comunicação
     bool linkNow = g_link.Connected();
@@ -457,10 +494,10 @@ __declspec(dllexport) void JogOff(short axis)
 // Zera contadores dos eixos marcados em flags (bit0 = X ...)
 __declspec(dllexport) void Purge(short flags)
 {
-    int32_t p[2];
-    for (int m = 0; m < 2; m++)
-        p[m] = (flags & (1 << g_cfg.axis[m])) ? 0 : Engine->Axis[g_cfg.axis[m]].Index;
-    g_link.SendSetPos(p[0], p[1]);
+    int32_t p[EP_MAX_AXES];
+    CurrentMachPos(p);
+    for (int m = 0; m < g_n; m++) if (flags & (1 << g_cfg.axis[m])) p[m] = 0;
+    g_link.SendSetPos(p, g_n);
 }
 
 __declspec(dllexport) void Probe() {}
@@ -473,8 +510,9 @@ __declspec(dllexport) void Home(short axis)
         Engine->Axis[axis].Index = Engine->RefCounts[axis];
         int motor = MotorOfMachAxis(axis);
         if (motor >= 0 && DeviceIdle()) {
-            int32_t p[2] = { Engine->Axis[g_cfg.axis[0]].Index, Engine->Axis[g_cfg.axis[1]].Index };
-            g_link.SendSetPos(p[0], p[1]);
+            int32_t p[EP_MAX_AXES];
+            CurrentMachPos(p);
+            g_link.SendSetPos(p, g_n);
         }
     }
     MainPlanner->SoftWait &= (0xFFFFFFFFFFFFFFFFULL ^ (1ULL << EXHOME));

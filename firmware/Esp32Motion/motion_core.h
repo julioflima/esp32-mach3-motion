@@ -1,5 +1,5 @@
 /*
- * motion_core.h — gerador de pulsos step/dir por fatias de tempo (2 eixos).
+ * motion_core.h — gerador de pulsos step/dir por fatias de tempo (1 a 6 eixos).
  *
  * O PC manda "fatias": quantos passos cada eixo deve dar em sliceUs
  * microssegundos (padrão 1000 us = 1 kernel tick do Mach3).
@@ -25,7 +25,7 @@
 #define MC_ISR_ATTR
 #endif
 
-#define MC_AXES     2
+#define MC_AXES     6               /* máximo de eixos (Mach3 tem 6) */
 #define MC_RING     1024            /* fatias no buffer (1024 ms com fatia de 1 ms) */
 #define MC_TICK_HZ  100000UL        /* frequência da interrupção */
 
@@ -49,12 +49,14 @@ typedef struct {
     int32_t  carry[MC_AXES];
     uint16_t acc[MC_AXES];
     uint8_t  dirMask;                /* bit=1 -> sentido negativo */
+    uint8_t  axes;                   /* eixos em uso (1..MC_AXES)  */
     uint8_t  wasRunning;
 } mc_state;
 
-static inline void mc_init(mc_state *s, uint32_t sliceUs)
+static inline void mc_init(mc_state *s, uint32_t sliceUs, uint8_t axes)
 {
     memset((void *)s, 0, sizeof(*s));
+    s->axes = (axes < 1) ? 1 : (axes > MC_AXES ? MC_AXES : axes);
     s->ticksPerSlice = (uint16_t)((MC_TICK_HZ * sliceUs) / 1000000UL);
     if (s->ticksPerSlice < 4) s->ticksPerSlice = 4;
 }
@@ -65,13 +67,12 @@ static inline uint16_t mc_free(const mc_state *s)
     return (uint16_t)(MC_RING - 1 - used);
 }
 
-/* Produtor (loop principal). Retorna 0 se não couber. */
-static inline int mc_push(mc_state *s, int16_t dx, int16_t dy)
+/* Produtor (loop principal): d[] tem s->axes valores. Retorna 0 se não couber. */
+static inline int mc_push(mc_state *s, const int16_t *d)
 {
     if (mc_free(s) == 0) return 0;
     uint16_t h = s->head;
-    s->ring[h].d[0] = dx;
-    s->ring[h].d[1] = dy;
+    for (int a = 0; a < MC_AXES; a++) s->ring[h].d[a] = (a < s->axes) ? d[a] : 0;
     s->head = (uint16_t)((h + 1) & (MC_RING - 1));
     return 1;
 }
@@ -102,7 +103,7 @@ static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *
         if (s->head == s->tail) {
             /* sem dados: se ainda há passos carregados, executa fatia "vazia" */
             int pend = 0;
-            for (int a = 0; a < MC_AXES; a++) pend |= (s->carry[a] != 0);
+            for (int a = 0; a < s->axes; a++) pend |= (s->carry[a] != 0);
             if (!pend) {
                 if (s->wasRunning) { s->underruns++; s->wasRunning = 0; }
                 *stepMask = 0;
@@ -112,7 +113,7 @@ static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *
         }
         int fromRing = (s->head != s->tail);
         int16_t maxd = (int16_t)(s->ticksPerSlice / 2 - 1);
-        for (int a = 0; a < MC_AXES; a++) {
+        for (int a = 0; a < s->axes; a++) {
             int32_t v = s->carry[a] + (fromRing ? s->ring[s->tail].d[a] : 0);
             int32_t c = v;
             if (c >  maxd) c =  maxd;
@@ -129,7 +130,7 @@ static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *
         s->wasRunning = 1;
     }
 
-    for (int a = 0; a < MC_AXES; a++) {
+    for (int a = 0; a < s->axes; a++) {
         int16_t c = s->cur[a];
         if (!c) continue;
         uint16_t m = (uint16_t)(c < 0 ? -c : c);

@@ -72,10 +72,19 @@ void SerialLink::Close()
     LeaveCriticalSection(&m_cs);
 }
 
-void SerialLink::QueueSlice(int16_t dx, int16_t dy)
+void SerialLink::SetAxes(int axes)
+{
+    if (axes < 1) axes = 1;
+    if (axes > EP_MAX_AXES) axes = EP_MAX_AXES;
+    EnterCriticalSection(&m_cs);
+    m_axes = axes;
+    LeaveCriticalSection(&m_cs);
+}
+
+void SerialLink::QueueSlice(const Slice &s)
 {
     EnterCriticalSection(&m_cs);
-    m_q.push_back((uint16_t)dx | ((uint32_t)(uint16_t)dy << 16));
+    m_q.push_back(s);
     LeaveCriticalSection(&m_cs);
 }
 
@@ -125,12 +134,13 @@ void SerialLink::SendConfig(uint8_t stepInv, uint8_t dirInv, uint8_t enInv, uint
     WriteFrame(EP_CONFIG, p, 5);
 }
 
-void SerialLink::SendSetPos(int32_t x, int32_t y)
+void SerialLink::SendSetPos(const int32_t *pos, int axes)
 {
-    uint8_t p[8];
-    ep_put32(p, (uint32_t)x);
-    ep_put32(p + 4, (uint32_t)y);
-    WriteFrame(EP_SETPOS, p, 8);
+    if (axes > EP_MAX_AXES) axes = EP_MAX_AXES;
+    uint8_t p[1 + 4 * EP_MAX_AXES];
+    p[0] = (uint8_t)axes;
+    for (int a = 0; a < axes; a++) ep_put32(p + 1 + 4 * a, (uint32_t)pos[a]);
+    WriteFrame(EP_SETPOS, p, (uint8_t)(1 + 4 * axes));
 }
 
 EspStatus SerialLink::Status()
@@ -161,21 +171,24 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
         ep_push(&m_parser, buf[i]);
         int r;
         while ((r = ep_poll(&m_parser)) != 0) {
-        if (r != 1 || m_parser.type != EP_STATUS_REPLY || m_parser.len < EP_STATUS_LEN) continue;
-        const uint8_t *b = m_parser.buf;
-        EnterCriticalSection(&m_cs);
-        m_status.valid = true;
-        m_status.freeSlices = ep_get16(b);
-        m_status.lastSeq = b[2];
-        m_status.flags = b[3];
-        m_status.pos[0] = (int32_t)ep_get32(b + 4);
-        m_status.pos[1] = (int32_t)ep_get32(b + 8);
-        m_status.underruns = ep_get16(b + 12);
-        m_status.tick = GetTickCount();
-        // o ESP32 responde a cada MOVE; quando o seq confirmado alcança o último
-        // enviado, o "free" informado já inclui tudo que mandamos.
-        if (m_status.lastSeq == m_seq) m_inFlight = 0;
-        LeaveCriticalSection(&m_cs);
+            if (r != 1 || m_parser.type != EP_STATUS_REPLY || m_parser.len < EP_STATUS_HDR) continue;
+            const uint8_t *b = m_parser.buf;
+            int ax = b[6];
+            if (ax > EP_MAX_AXES || m_parser.len < EP_STATUS_LEN(ax)) continue;
+            EnterCriticalSection(&m_cs);
+            m_status.valid = true;
+            m_status.freeSlices = ep_get16(b);
+            m_status.lastSeq = b[2];
+            m_status.flags = b[3];
+            m_status.underruns = ep_get16(b + 4);
+            m_status.axes = (uint8_t)ax;
+            for (int a = 0; a < EP_MAX_AXES; a++)
+                m_status.pos[a] = (a < ax) ? (int32_t)ep_get32(b + EP_STATUS_HDR + 4 * a) : 0;
+            m_status.tick = GetTickCount();
+            // O ESP32 responde a cada MOVE; quando o seq confirmado alcança o último
+            // enviado, o "free" informado já inclui tudo que mandamos.
+            if (m_status.lastSeq == m_seq) m_inFlight = 0;
+            LeaveCriticalSection(&m_cs);
         }
     }
 }
@@ -196,28 +209,31 @@ void SerialLink::Run()
         if (ReadFile(m_h, rx, sizeof(rx), &n, NULL) && n) HandleRx(rx, n);
 
         // Quanto podemos mandar? free informado - o que ainda está "em voo".
+        uint8_t payload[EP_MAX_PAYLOAD];
+        int len = 0;
         EnterCriticalSection(&m_cs);
+        int ax = m_axes;
         int credit = m_status.valid ? (int)m_status.freeSlices - m_inFlight : 0;
         int count = (int)m_q.size();
         if (count > credit) count = credit;
-        if (count > EP_MAX_SLICES) count = EP_MAX_SLICES;
-        uint8_t payload[2 + 4 * EP_MAX_SLICES];
+        if (count > EP_SLICES_PER_PACKET(ax)) count = EP_SLICES_PER_PACKET(ax);
         if (count > 0) {
             payload[0] = (uint8_t)(m_seq + 1);
             payload[1] = (uint8_t)count;
+            payload[2] = (uint8_t)ax;
+            len = 3;
             for (int i = 0; i < count; i++) {
-                uint32_t v = m_q.front();
+                const Slice &s = m_q.front();
+                for (int a = 0; a < ax; a++, len += 2) ep_put16(payload + len, (uint16_t)s.d[a]);
                 m_q.pop_front();
-                ep_put16(payload + 2 + 4 * i, (uint16_t)(v & 0xFFFF));
-                ep_put16(payload + 4 + 4 * i, (uint16_t)(v >> 16));
             }
             m_seq++;
             m_inFlight += count;
         }
         LeaveCriticalSection(&m_cs);
 
-        if (count > 0) {
-            WriteFrame(EP_MOVE, payload, (uint8_t)(2 + 4 * count));
+        if (len > 0) {
+            WriteFrame(EP_MOVE, payload, (uint8_t)len);
             lastPoll = GetTickCount();
         } else if (GetTickCount() - lastPoll > 20) {
             WriteFrame(EP_STATUS, NULL, 0);  // mantém o link vivo e atualiza posição

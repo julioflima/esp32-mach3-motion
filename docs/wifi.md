@@ -23,7 +23,7 @@ flowchart LR
 1. Power the ESP32. With no network saved it opens its own setup network **`ESP32-Motion-XXXX`**, **without a password** (it only exists for this first setup).
 2. Join that network with a phone and open **http://192.168.4.1**.
 3. Type the name (SSID) and password of your Wi-Fi and press **Save and restart**.
-4. The ESP32 restarts and joins your network. The same page is then at **http://esp32-motion-XXXX.local** (or the IP your router gave it): it shows the Wi-Fi signal, which link drives the machine and the motor state.
+4. The ESP32 restarts and joins your network. The same page is then at **http://esp32-motion.local** (or the IP your router gave it): it shows the Wi-Fi signal, which link drives the machine and the motor state.
 
 As soon as the ESP32 joins your Wi-Fi, **the setup network is switched off**: from then on the ESP32 is reached only through your network, protected by your Wi-Fi password. If your network cannot be reached for 20 s, the setup network opens again so you can fix it (the ESP32 keeps trying your network meanwhile) and closes again when it connects.
 To forget the saved network: **hold the BOOT button for 3 s while powering on** (the LED blinks fast), or press **Forget network** on the page.
@@ -38,7 +38,7 @@ In `Esp32Motion.ini` (Mach3 `PlugIns` folder):
 |---|---|
 | `AUTO` (default) | Last port used, then every COM port, then a Wi-Fi search. USB wins when both work. |
 | `WIFI` | Wi-Fi search only (UDP broadcast on the local network). |
-| `TCP:192.168.1.50` | That address only. A name also works: `TCP:esp32-motion-ab12.local`. |
+| `TCP:192.168.1.50` | That address only. A name also works: `TCP:esp32-motion.local`. |
 | `COM5` | That COM port only. |
 
 The PC and the ESP32 must be on the **same local network** (same router). The first time, Windows may ask to allow Mach3 through the firewall: allow it on private networks (the search uses a UDP broadcast).
@@ -71,6 +71,6 @@ Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now an
 
 - TCP port **5150**: the same frames as USB (see [protocol.md](protocol.md)), one client at a time, `TCP_NODELAY` on both ends, Wi-Fi power save off.
 - UDP port **5151**: the plugin broadcasts `ESP32MOTION?`; each ESP32 answers `ESP32MOTION <hostname> <firmware version>`.
-- mDNS name `esp32-motion-XXXX.local` (last 4 hex digits of the MAC), service `_esp32motion._tcp`.
+- Fixed address: **http://esp32-motion.local** (mDNS, service `_esp32motion._tcp`), the same on every board. The setup network name ends with the last 4 hex digits of the chip's factory MAC (`ESP32-Motion-XXXX`): fixed for each board, different between boards, so two machines never share a setup network. With two ESP32 Motion boards on the same Wi-Fi, use their IP addresses (`Port=TCP:192.168.x.x`) instead of the name.
 - The link that sent the last accepted `HELLO` is the active one; the watchdog length follows it.
 - Wi-Fi runs on CPU core 0 together with the pulse interrupt. The interrupt has priority; Wi-Fi activity can shift a pulse edge by a few microseconds, which stepper drivers do not notice.

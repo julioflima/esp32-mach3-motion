@@ -1,5 +1,5 @@
 // SerialLink.h - communication with the ESP32 over USB (COM port) or Wi-Fi (TCP), on its own thread.
-// Port names: "COM5" = USB, "TCP:192.168.1.50" or "TCP:esp32-motion-ab12.local" = Wi-Fi.
+// Port names: "COM5" = USB, "TCP:192.168.1.50" or "TCP:esp32-motion.local" = Wi-Fi.
 #pragma once
 #include <windows.h>
 #include <stdint.h>

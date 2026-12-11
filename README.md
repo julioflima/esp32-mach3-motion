@@ -34,25 +34,29 @@ An open alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion
 
 How to use it, in five steps:
 
-1. **Download** the project: **[esp32-mach3-motion-main.zip](https://github.com/julioflima/esp32-mach3-motion/archive/refs/heads/main.zip)** and unzip it (right click > *Extract All*). It has everything:
+1. **Download** the project: **[esp32-mach3-motion-main.zip](https://github.com/julioflima/esp32-mach3-motion/archive/refs/heads/main.zip)** and unzip it (right click > *Extract All*). Everything you need is inside:
 
-   | In the ZIP | What it is | Used in |
-   |---|---|---|
-   | `bin/Esp32Motion.dll` | the Mach3 plugin, already compiled | step 3 |
-   | `firmware/Esp32Motion/Esp32Motion.ino` | the ESP32 firmware for the Arduino IDE | step 2 |
-   | `bin/Esp32Motion-firmware-full.bin` | the same firmware, ready to flash without the Arduino IDE | step 2 (alternative) |
+   ```text
+   esp32-mach3-motion-main\
+   |-- bin\
+   |   |-- Esp32Motion.dll                  <- Mach3 plugin, ready to use (step 3)
+   |   `-- Esp32Motion-firmware-full.bin    <- firmware, ready to flash without the Arduino IDE (step 2)
+   |-- firmware\Esp32Motion\
+   |   `-- Esp32Motion.ino                  <- firmware to open in the Arduino IDE (step 2)
+   `-- docs\                                <- all the guides
+   ```
 
-   The files can also be downloaded one by one from [Downloads](#downloads). Older versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releases).
+   The same files can also be downloaded one by one from [Downloads](#downloads). Older versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releases).
 
 2. **Flash the ESP32 with the Arduino IDE** (recommended):
    1. Install the [Arduino IDE](https://www.arduino.cc/en/software) (version 2).
    2. *File > Preferences > Additional boards manager URLs*: add `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.
    3. *Tools > Board > Boards Manager*: search **esp32** and install **esp32 by Espressif Systems** (3.x or newer).
-   4. *File > Open*: `firmware/Esp32Motion/Esp32Motion.ino` from the unzipped folder.
+   4. *File > Open*: `esp32-mach3-motion-main\firmware\Esp32Motion\Esp32Motion.ino`.
    5. *Tools > Board*: **ESP32 Dev Module**; *Tools > Port*: the ESP32 COM port. Press **Upload**.
 
-   *Alternative without installing anything:* open https://espressif.github.io/esptool-js/ in Chrome or Edge, press *Connect*, and flash `Esp32Motion-firmware-full.bin` (from [Downloads](#downloads)) at address `0x0`.
-3. **Install the plugin** - copy `bin/Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
+   *Alternative without installing anything:* open https://espressif.github.io/esptool-js/ in Chrome or Edge, press *Connect*, and flash `esp32-mach3-motion-main\bin\Esp32Motion-firmware-full.bin` at address `0x0`.
+3. **Install the plugin** - copy `esp32-mach3-motion-main\bin\Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
 4. **Connect by USB** - plug the ESP32 into the PC with a USB data cable. The plugin finds its COM port automatically (no port to choose). Press **RESET** in Mach3: the ESP32 LED turns on. Wi-Fi also works, as a second link: see [docs/wifi.md](docs/wifi.md).
 5. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).
 
@@ -62,7 +66,7 @@ The ESP32 can also talk to Mach3 **over Wi-Fi**, as a second link next to USB: t
 
 1. **Put the ESP32 on your network (once)** - power it; it opens the setup network `ESP32-Motion-XXXX` (no password). Join it with your phone, open **http://192.168.4.1**, type your Wi-Fi name and password, press *Save and restart*. Once the ESP32 is on your Wi-Fi the setup network turns off.
 2. **Connect Mach3** - with `Port=AUTO` (the default) the plugin tries USB first and then searches the Wi-Fi network by itself. Press **RESET** in Mach3; the status line shows `ESP32: connected on TCP:192.168.x.x`.
-3. **Check it** - the ESP32 status page (`http://esp32-motion-XXXX.local`) shows the Wi-Fi signal, which link drives the machine and the motor state.
+3. **Check it** - the ESP32 status page (`http://esp32-motion.local`) shows the Wi-Fi signal, which link drives the machine and the motor state.
 
 | | USB | Wi-Fi |
 |---|---|---|

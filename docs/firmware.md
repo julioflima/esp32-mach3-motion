@@ -25,6 +25,8 @@ Flash use is about 24 %, RAM about 11 %.
 | `PINS`, `IN_PINS`, `OUT_PINS`, `PIN_*` | see [hardware](hardware.md) | pin map |
 | `PWM_BITS` | `10` | spindle PWM resolution |
 | `BAUD` | `921600` | must match `Baud=` in the `.ini` |
+| `WIFI_ENABLE` | `1` | `0` builds without Wi-Fi ([wifi.md](wifi.md)) |
+| `AP_PASS` | `esp32motion` | password of the Wi-Fi setup network |
 
 ## Architecture
 

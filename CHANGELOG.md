@@ -2,6 +2,14 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.7.0 - 2026-12-11
+- **Wi-Fi link, together with USB.** The same protocol over TCP port 5150; the plugin finds the ESP32 with a UDP broadcast (port 5151). `Port=AUTO` tries USB first, then Wi-Fi; new values `Port=WIFI` and `Port=TCP:<address>`.
+- **Setup page**: with no network saved the ESP32 opens `ESP32-Motion-XXXX` (password `esp32motion`); http://192.168.4.1 saves your Wi-Fi. Status page at `http://esp32-motion-XXXX.local`. Hold BOOT 3 s at power on to forget the network.
+- **Safety**: only one link drives the machine; the other can take over only while the motors are disabled or in E-stop. Over Wi-Fi the watchdog and the ack timeout are 400 ms.
+- New `.ini` keys `WifiBufferMs` (250) and `WifiJogBufferMs` (150).
+- `#define WIFI_ENABLE 0` builds the firmware without Wi-Fi.
+- Compatible with the v0.6.0 protocol over USB. **Update the DLL and the firmware together.**
+
 ## v0.6.0 - 2026-12-11
 Everything the common Mach3 USB 4-axis boards do, on an ESP32, plus a faster and safer motion path. **Update the DLL and the firmware together.**
 

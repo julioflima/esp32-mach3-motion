@@ -6,8 +6,9 @@
 
 | Message | Cause | What to do |
 |---|---|---|
-| `ESP32: not found on any COM port - check the USB cable and driver` | no port answered | check the cable; install the CP2102 or CH340 driver; close the Arduino Serial Monitor |
-| `ESP32: no communication - check the USB cable and COM port` | no status for 300 ms | cable, USB port, hub; the plugin searches again by itself after 2 s |
+| `ESP32: not found on USB or Wi-Fi - check the USB cable, driver or Wi-Fi setup` | no port answered | check the cable; install the CP2102 or CH340 driver; close the Arduino Serial Monitor; for Wi-Fi see [wifi.md](wifi.md) |
+| `ESP32: not found on the Wi-Fi network - check that the PC and the ESP32 are on the same network` | `Port=WIFI` and no answer to the search | same router; allow Mach3 in the Windows firewall (private network); or set `Port=TCP:<address>` |
+| `ESP32: no communication - check the USB cable or the Wi-Fi signal` | no status for 300 ms (USB) / 800 ms (Wi-Fi) | cable, USB port, hub; the plugin searches again by itself after 2 s |
 | `ESP32: motion packet not acknowledged - E-stop` | a MOVE without answer for 150 ms | USB link unreliable: other cable or port, no hub, ferrite, keep it away from motor cables |
 | `ESP32: motion packet lost - press RESET` | the ESP32 saw a sequence gap | same as above |
 | `ESP32: watchdog, PC stopped communicating - press RESET` | the PC was silent for 150 ms | PC overloaded or USB suspend: disable USB selective suspend, close other programs |

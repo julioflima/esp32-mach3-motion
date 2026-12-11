@@ -1,0 +1,76 @@
+# Wi-Fi link
+
+The ESP32 can talk to Mach3 over **Wi-Fi as well as USB**. Both links stay active all the time: Mach3 uses USB when the cable is there and the ESP32 answers on it, and Wi-Fi when it is not. Nothing changes in the motion, I/O, homing or probing: the same protocol frames travel over a TCP connection instead of the serial port.
+
+```mermaid
+flowchart LR
+  PC["PC with Mach3<br/>Esp32Motion.dll"]
+  ESP["ESP32"]
+  R(("Wi-Fi router"))
+  PC -- "USB cable (preferred)" --> ESP
+  PC -. "Wi-Fi: TCP 5150<br/>discovery UDP 5151" .-> R -.-> ESP
+  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef net fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+  class PC pc
+  class ESP esp
+  class R net
+  linkStyle default stroke:#f59e0b,stroke-width:2px
+```
+
+## 1. Put the ESP32 on your network (once)
+
+1. Power the ESP32. With no network saved it opens its own setup network: **`ESP32-Motion-XXXX`**, password **`esp32motion`**.
+2. Join that network with a phone and open **http://192.168.4.1**.
+3. Type the name (SSID) and password of your Wi-Fi and press **Save and restart**.
+4. The ESP32 restarts and joins your network. The same page is then at **http://esp32-motion-XXXX.local** (or the IP your router gave it): it shows the Wi-Fi signal, which link drives the machine and the motor state.
+
+If the saved network cannot be reached for 20 s after power on, the setup network opens again (the ESP32 keeps trying your network in the meantime).
+To forget the saved network: **hold the BOOT button for 3 s while powering on** (the LED blinks fast), or press **Forget network** on the page.
+
+Wi-Fi settings are accepted only while the motors are disabled (Mach3 in E-stop), because saving restarts the ESP32.
+
+## 2. Connect Mach3
+
+In `Esp32Motion.ini` (Mach3 `PlugIns` folder):
+
+| `Port=` | What the plugin does |
+|---|---|
+| `AUTO` (default) | Last port used, then every COM port, then a Wi-Fi search. USB wins when both work. |
+| `WIFI` | Wi-Fi search only (UDP broadcast on the local network). |
+| `TCP:192.168.1.50` | That address only. A name also works: `TCP:esp32-motion-ab12.local`. |
+| `COM5` | That COM port only. |
+
+The PC and the ESP32 must be on the **same local network** (same router). The first time, Windows may ask to allow Mach3 through the firewall: allow it on private networks (the search uses a UDP broadcast).
+
+Press **RESET** in Mach3. The status line shows `ESP32: connected on TCP:192.168.1.50 - 4 motors`.
+
+## 3. Safety over Wi-Fi
+
+Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now and then. The link therefore uses larger margins, with the same safety rules as USB:
+
+| | USB | Wi-Fi |
+|---|---|---|
+| ESP32 watchdog (no frame -> E-stop) | 150 ms | 400 ms |
+| Plugin ack timeout (MOVE not confirmed -> E-stop) | 150 ms | 400 ms |
+| Motion queued ahead during G-code (`BufferMs` / `WifiBufferMs`) | 80 ms | 250 ms |
+| Motion queued ahead while jogging (`JogBufferMs` / `WifiJogBufferMs`) | 40 ms | 150 ms |
+
+- Feed Hold, Stop and releasing a jog key act after the queued motion, so over Wi-Fi they react a little later (about 250 ms / 150 ms). The E-stop input and the limit switches are not affected: they act inside the ESP32 interrupt.
+- **Only one link drives the machine.** The other link can take over only while the motors are disabled or in E-stop. A second PC that connects while the machine runs gets status answers only; its commands are ignored.
+- If Wi-Fi drops while the machine runs, the watchdog stops it within 400 ms (E-stop, press RESET when the link is back).
+- Keep the machine on a **trusted network**: anyone on the same network can connect while the machine is stopped. Change `AP_PASS` in the sketch if you want another setup password.
+
+## Tips
+
+- Put the router (or an access point) near the machine and use 2.4 GHz with a good signal (better than -70 dBm on the status page).
+- If Wi-Fi E-stops happen during jobs, raise `WifiBufferMs` (for example 400) or use the USB cable for long jobs.
+- Building without Wi-Fi: set `#define WIFI_ENABLE 0` at the top of the sketch.
+
+## Technical notes
+
+- TCP port **5150**: the same frames as USB (see [protocol.md](protocol.md)), one client at a time, `TCP_NODELAY` on both ends, Wi-Fi power save off.
+- UDP port **5151**: the plugin broadcasts `ESP32MOTION?`; each ESP32 answers `ESP32MOTION <hostname> <firmware version>`.
+- mDNS name `esp32-motion-XXXX.local` (last 4 hex digits of the MAC), service `_esp32motion._tcp`.
+- The link that sent the last accepted `HELLO` is the active one; the watchdog length follows it.
+- Wi-Fi runs on CPU core 0 together with the pulse interrupt. The interrupt has priority; Wi-Fi activity can shift a pulse edge by a few microseconds, which stepper drivers do not notice.

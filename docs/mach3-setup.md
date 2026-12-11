@@ -19,7 +19,7 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Port` | `AUTO` | `AUTO` searches every COM port; or a fixed port such as `COM5` |
+| `Port` | `AUTO` | `AUTO` = every COM port, then a Wi-Fi search; `WIFI` = Wi-Fi search only; or fixed: `COM5`, `TCP:192.168.1.50` |
 | `LastPort` | - | filled in automatically, tried first next time |
 | `Baud` | `921600` | serial speed (must match the firmware) |
 | `Motors` | `4` | motors used: 1-4 (the plugin uses at most what the ESP32 reports) |
@@ -30,6 +30,8 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 | `SliceMs` * | `4` | Mach3 time slice: `1`, `2` or `4` ms. Shorter = finer path, more USB traffic |
 | `BufferMs` | `80` | motion kept ahead of the machine during G-code (= Feed Hold / Stop delay) |
 | `JogBufferMs` | `40` | the same while jogging (coasting after a key is released) |
+| `WifiBufferMs` | `250` | `BufferMs` used when the link is Wi-Fi ([wifi.md](wifi.md)) |
+| `WifiJogBufferMs` | `150` | `JogBufferMs` used when the link is Wi-Fi |
 | `MaxStepRate` * | `95000` | steps/s per axis reported to Mach3 (limit for Motor Tuning) |
 
 If motion stutters on a slow or busy PC (*underruns* in the [troubleshooting](troubleshooting.md) guide), raise `BufferMs` to 150-300.

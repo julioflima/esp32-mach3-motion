@@ -81,6 +81,10 @@ sequenceDiagram
 - **Credit**: the plugin never sends more slices than the free space reported minus the slices still in flight, so the ESP32 buffer never overflows.
 - **Sequence**: MOVE packets are numbered; after ENABLE the first one is accepted as is, then every packet must be `last + 1`.
 
+## Wi-Fi transport
+
+Over Wi-Fi the same frames travel over a TCP stream (port 5150, one client). The ESP32 keeps both links open; the link whose `HELLO` was accepted last is the active one, and a `HELLO` from the other link is accepted only while the motors are disabled or in E-stop. Frames from the inactive link do not feed the watchdog; `HELLO` and `STATUS` on it still get a `STATUS_REPLY` + `IO_STATUS`. On the active Wi-Fi link the watchdog is `EP_WATCHDOG_WIFI_MS` (400 ms) and the plugin ack timeout `EP_ACK_TIMEOUT_WIFI_MS` (400 ms). Discovery: UDP port 5151, query `ESP32MOTION?`, reply `ESP32MOTION <hostname> <version>`. Details: [wifi.md](wifi.md).
+
 ## Compatibility
 
 - New frame types are ignored by older peers: a v0.5 plugin ignores `IO_STATUS`; a v0.5 firmware ignores `IOCFG`, `OUTPUTS`, `PROBE`, `HOME`.

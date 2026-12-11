@@ -106,7 +106,7 @@ sequenceDiagram
 
 ## Auto detection
 
-With `Port=AUTO` a background thread lists the COM ports from the registry (`HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`), tries `LastPort` first, and on each port sends HELLO every 200 ms for 1.2 s. A port is accepted only if it answers with a STATUS_REPLY with a valid CRC, a motor count of 1-6 and the exact length for that count. The port found is saved as `LastPort`. If the link is silent for 2 s the port is closed and the search starts again.
+With `Port=AUTO` a background thread lists the COM ports from the registry (`HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`), tries `LastPort` first, and on each port sends HELLO every 200 ms for 1.2 s. A port is accepted only if it answers with a STATUS_REPLY with a valid CRC, a motor count of 1-6 and the exact length for that count. If no COM port answers, it broadcasts `ESP32MOTION?` on UDP port 5151 and confirms each ESP32 that answers with a HELLO over TCP port 5150 ([wifi.md](wifi.md)). `Port=WIFI` skips the COM ports. The port found (`COM5` or `TCP:192.168.1.50`) is saved as `LastPort`. If the link is silent for 2 s the port is closed and the search starts again.
 
 ## Link supervision
 

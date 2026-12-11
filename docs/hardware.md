@@ -21,7 +21,7 @@ The controller is an **ESP32 DevKit (ESP32-WROOM-32, 30 or 38 pins)** plus a few
 | MPG A / B | 4 / 5 | internal pull-ups, **3.3 V signals only** |
 | Status LED | 2 | on = enabled, blinking = E-stop |
 | USB serial | 1 / 3 | link with the PC - do not use |
-| Free | 12, 15 (and 0 on 38-pin boards) | boot strapping pins: GPIO12 must be low at power-up, GPIO0 high |
+| Free | 12, 15 (and 0 on 38-pin boards) | boot strapping pins: GPIO12 must be low at power-up, GPIO0 high. GPIO0 is also the BOOT button, read at power on to forget the Wi-Fi network |
 
 GPIO 6-11 belong to the internal flash and are never used.
 

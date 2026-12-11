@@ -1,6 +1,6 @@
 # ESP32 Motion for Mach3 - open-source Mach3 USB motion controller (ESP32 plugin + firmware)
 
-**An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - an alternative to the closed "Mach3 USB 4-axis" boards (plugin `RnRMotion.dll`).**
+**An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - an alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion Controller, 100 kHz, sold under many brands), which works only with its closed plugin `RnRMotion.dll`.**
 
 Mach3 plugin (Windows DLL) + ESP32 firmware, both open source, with the same features as those boards and a faster, safer motion path.
 
@@ -30,6 +30,7 @@ All versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releas
 | Feature | ESP32 Motion |
 |---|---|
 | Axes | X, Y, Z, A |
+| Connection | USB, and Wi-Fi as a second link (setup page on the phone, automatic search) |
 | Max step rate | ~99 kHz per axis, all axes at once |
 | STEP pulse / DIR setup | 5 us / >= 5 us (10 us with `TICK_HZ 100000`) |
 | Inputs | 4 (IN1-IN4), 5 us sampling, digital filter |
@@ -41,6 +42,26 @@ All versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releas
 | Link watchdog | 150 ms; numbered and acknowledged motion packets |
 | Motion ahead of the machine | 80 ms by default (fast Feed Hold / Stop) |
 | Open source | yes: plugin and firmware |
+
+## Why use it instead of a Mach3 USB Interface Board
+
+The common 4-axis Mach3 USB Interface Board ("RnR Motion Controller", plugin `RnRMotion.dll`) is a closed box: if it misbehaves, nobody can look inside. ESP32 Motion does the same job with parts you can see, change and replace for a few dollars.
+
+| | Mach3 USB Interface Board (`RnRMotion.dll`) | ESP32 Motion |
+|---|---|---|
+| Source code | closed (plugin and board) | **open**: plugin, firmware, protocol |
+| Controller cost | board ~USD 50-70 | **ESP32 DevKit ~USD 5-10** (+ interface parts) |
+| If it breaks | buy the same board again | any ESP32 DevKit, flash it in a minute |
+| Connection | USB | **USB and Wi-Fi** |
+| Axes / max step rate | 4 / 100 kHz | 4 / ~99 kHz (all axes at once) |
+| Lost-link protection | not documented | **watchdog in the ESP32 interrupt** (150 ms USB, 400 ms Wi-Fi), numbered and acknowledged packets |
+| E-stop and limits | through Mach3 | **inside the ESP32 interrupt**, then Mach3 is told |
+| Homing and probe position | not documented | **latched in the interrupt** at the switch edge |
+| Feed Hold / Stop delay | fixed by the plugin | **configurable** (`BufferMs`, 80 ms default on USB) |
+| Port setup | pick the COM port | **automatic** (USB, then Wi-Fi) |
+| Input isolation and 0-10 V spindle output | **on the board** | external circuits ([docs/hardware.md](docs/hardware.md)): optocouplers and a PWM to 0-10 V converter |
+
+Honest limits: the interface circuits must be built or bought separately, and the project has not yet been proven on many machines. Feedback from real use is welcome.
 
 ## How it works
 
@@ -65,7 +86,7 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 
 1. **Flash the ESP32** - open https://espressif.github.io/esptool-js/, connect the board, flash `Esp32Motion-firmware-full.bin` at `0x0`. (Or Arduino IDE: open `firmware/Esp32Motion/Esp32Motion.ino`, board *ESP32 Dev Module*, upload.)
 2. **Install the plugin** - copy `Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
-3. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on.
+3. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on. For Wi-Fi, see [docs/wifi.md](docs/wifi.md).
 4. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).
 
 ## Documentation
@@ -76,6 +97,7 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 | [Mach3 setup](docs/mach3-setup.md) | Plugin install, `.ini` keys, Ports and Pins, spindle, homing, probing, MPG, tuning |
 | [Firmware](docs/firmware.md) | Build and flash, compile options, cores and timing, safety, homing and probing |
 | [Plugin](docs/plugin.md) | Threads, motion path, jog, auto detection, messages |
+| [Wi-Fi](docs/wifi.md) | Joining your network, connecting Mach3 over Wi-Fi, safety margins |
 | [Protocol](docs/protocol.md) | Serial frames, every message, flow control, compatibility |
 | [Development](docs/development.md) | Repository layout, builds, tests, CI, releases, project standard |
 | [Troubleshooting](docs/troubleshooting.md) | Messages, checklist for a misbehaving motor |
@@ -96,6 +118,9 @@ Any driver with STEP/DIR inputs (TB6600, DM542, DM556, servo drivers in pulse mo
 
 **What is the maximum step rate?**
 About 99 kHz per axis, on all axes at the same time.
+
+**Can Mach3 control the ESP32 over Wi-Fi?**
+Yes, as a second link next to USB. The ESP32 joins your network from a setup page on the phone and the plugin finds it automatically. Wi-Fi uses larger safety margins (400 ms watchdog); see [docs/wifi.md](docs/wifi.md).
 
 **Does it work with Mach4 or GRBL senders?**
 No. This project is a Mach3 plugin. Mach4 and GRBL use different interfaces.

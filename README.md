@@ -2,6 +2,8 @@
 
 **An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - an alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion Controller, 100 kHz, sold under many brands), which works only with its closed plugin `RnRMotion.dll`.**
 
+> **[Start here: how to use it ->](#start-here)** | [Downloads](#downloads) | [Wi-Fi](docs/wifi.md) | [FAQ](#faq)
+
 Mach3 plugin (Windows DLL) + ESP32 firmware, both open source, with the same features as those boards and a faster, safer motion path.
 
 ## About Mach3
@@ -82,7 +84,10 @@ Every 20 ms the ESP32 sends the real position, the inputs and the MPG count back
 
 The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small interface circuits described in [docs/hardware.md](docs/hardware.md).
 
-## Quick start
+## Start here
+
+How to use it, in four steps:
+
 
 1. **Flash the ESP32** - open https://espressif.github.io/esptool-js/, connect the board, flash `Esp32Motion-firmware-full.bin` at `0x0`. (Or Arduino IDE: open `firmware/Esp32Motion/Esp32Motion.ino`, board *ESP32 Dev Module*, upload.)
 2. **Install the plugin** - copy `Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.

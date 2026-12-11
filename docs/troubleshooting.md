@@ -19,6 +19,14 @@
 | `ESP32: firmware without I/O support - update the ESP32 firmware` | old firmware with a new plugin | flash the firmware of the same version |
 | `ESP32: has N motor(s), using N [Motors=M in .ini]` | the firmware has fewer motors than `Motors=` | informational |
 
+## The ESP32 restarts in a loop
+
+Open the Arduino *Serial Monitor* at 921600 baud and read the first line of the crash report.
+
+- `Interrupt wdt timeout on CPU0` / `Core 0 was running in ISR context`: firmware 0.7.0-0.7.2 (pulse interrupt and Wi-Fi on the same core). **Flash 0.7.3 or newer.**
+- `Brownout detector was triggered`: the supply voltage drops when Wi-Fi starts. Use a short good USB cable or a 5 V supply, and add a 470-1000 uF capacitor between 5 V and GND.
+- Since 0.7.3 the ESP32 starts **without Wi-Fi** after such a restart, so it keeps working over USB. Power it off and on to try Wi-Fi again.
+
 ## A motor misbehaves (vibrates, loses steps, goes the wrong way)
 
 Work through it from the ESP32 to the motor:

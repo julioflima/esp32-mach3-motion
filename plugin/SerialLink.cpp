@@ -141,6 +141,14 @@ EspStatus SerialLink::Status()
     return s;
 }
 
+int SerialLink::DeviceBuffered()
+{
+    EnterCriticalSection(&m_cs);
+    int n = m_status.valid ? (EP_DEVICE_RING - 1) - (int)m_status.freeSlices + m_inFlight : 0;
+    LeaveCriticalSection(&m_cs);
+    return n < 0 ? 0 : n;
+}
+
 bool SerialLink::Connected()
 {
     EspStatus s = Status();
@@ -150,8 +158,10 @@ bool SerialLink::Connected()
 void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
 {
     for (DWORD i = 0; i < n; i++) {
-        if (ep_feed(&m_parser, buf[i]) != 1) continue;
-        if (m_parser.type != EP_STATUS_REPLY || m_parser.len < EP_STATUS_LEN) continue;
+        ep_push(&m_parser, buf[i]);
+        int r;
+        while ((r = ep_poll(&m_parser)) != 0) {
+        if (r != 1 || m_parser.type != EP_STATUS_REPLY || m_parser.len < EP_STATUS_LEN) continue;
         const uint8_t *b = m_parser.buf;
         EnterCriticalSection(&m_cs);
         m_status.valid = true;
@@ -166,6 +176,7 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
         // enviado, o "free" informado já inclui tudo que mandamos.
         if (m_status.lastSeq == m_seq) m_inFlight = 0;
         LeaveCriticalSection(&m_cs);
+        }
     }
 }
 

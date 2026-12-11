@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do gerador de pulsos e protocolo
+        run: |
+          gcc -O2 -Wall -Wextra -o host_test tests/host_test.c
+          ./host_test
+
+  plugin:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar headers do Mach3 (step2mach, MIT)
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/jarekkt/step2mach.git /tmp/s2m
+          mkdir -p plugin/sdk
+          cp -r /tmp/s2m/sources/MachIncludes plugin/sdk/
+      - name: Configurar (Win32)
+        run: cmake -S plugin -B build -A Win32
+      - name: Compilar
+        run: cmake --build build --config Release
+      - name: Conferir exports
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          dumpbin /exports build\Release\Esp32Motion.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Esp32Motion-dll
+          path: |
+            build/Release/Esp32Motion.dll
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Instalar core ESP32
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - name: Compilar firmware
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir out firmware/Esp32Motion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Esp32Motion-firmware
+          path: out/*.bin

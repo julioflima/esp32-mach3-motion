@@ -173,7 +173,7 @@ void setup()
     pinMode(PIN_ENABLE, OUTPUT);
     pinMode(PIN_LED, OUTPUT);
 
-    mc_init(&mc, 1000);
+    mc_init(&mc, EP_DEFAULT_SLICE_US);
     ep_parser_init(&parser);
     applyEnable();
 
@@ -185,9 +185,12 @@ void setup()
 void loop()
 {
     while (Serial.available()) {
-        int r = ep_feed(&parser, (uint8_t)Serial.read());
-        if (r == 1) handleFrame();
-        else if (r < 0) pendingFlags |= EPF_CRC_ERR;
+        ep_push(&parser, (uint8_t)Serial.read());
+        int r;
+        while ((r = ep_poll(&parser)) != 0) {
+            if (r == 1) handleFrame();
+            else pendingFlags |= EPF_CRC_ERR;
+        }
     }
 
     uint32_t now = millis();

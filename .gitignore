@@ -3,3 +3,4 @@ build/
 *.pdb
 *.ilk
 .vs/
+plugin/sdk/

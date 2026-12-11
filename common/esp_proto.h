@@ -17,6 +17,8 @@
 #define EP_MAX_FRAME     (EP_MAX_PAYLOAD + 4)
 #define EP_AXES          2
 #define EP_MAX_SLICES    48      /* fatias por pacote MOVE: 2 + 48*4 = 194 bytes */
+#define EP_DEVICE_RING   1024    /* tamanho do buffer de fatias no ESP32 (MC_RING)  */
+#define EP_DEFAULT_SLICE_US 4000 /* fatia de 4 ms (mesmo ExTime usado no plugin)   */
 
 /* Tipos de pacote: PC -> ESP32 */
 enum {
@@ -69,38 +71,49 @@ static inline int ep_build(uint8_t *out, uint8_t type, const uint8_t *payload, u
     return len + 4;
 }
 
-/* ---------- parser byte a byte ---------- */
+/* ---------- parser com janela (ressincroniza após lixo/CRC errado) ----------
+ * Uso:  ep_push(&p, byte);  while ((r = ep_poll(&p)) != 0) { r==1: quadro em p.type/p.buf/p.len; r<0: erro }
+ * Em caso de CRC errado só o byte de SYNC é descartado, então um quadro bom que
+ * estava "escondido" dentro de um cabeçalho falso é recuperado. */
 typedef struct {
-    uint8_t state, type, len, idx;
+    uint8_t type, len;
     uint8_t buf[EP_MAX_PAYLOAD];
+    uint8_t win[2 * EP_MAX_FRAME];
+    int     n;
 } ep_parser;
 
 static inline void ep_parser_init(ep_parser *p) { memset(p, 0, sizeof(*p)); }
 
-/* Alimenta um byte. Retorna 1 = quadro válido em p->type/p->buf/p->len,
- * -1 = erro de CRC, 0 = ainda incompleto. */
-static inline int ep_feed(ep_parser *p, uint8_t c)
+static inline void ep_drop(ep_parser *p, int k)
 {
-    switch (p->state) {
-    case 0: if (c == EP_SYNC) p->state = 1; return 0;
-    case 1: p->type = c; p->state = 2; return 0;
-    case 2:
-        if (c > EP_MAX_PAYLOAD) { p->state = (c == EP_SYNC) ? 1 : 0; return 0; }
-        p->len = c; p->idx = 0; p->state = c ? 3 : 4; return 0;
-    case 3:
-        p->buf[p->idx++] = c;
-        if (p->idx >= p->len) p->state = 4;
-        return 0;
-    case 4: {
-        uint8_t hdr[2] = { p->type, p->len };
-        uint8_t crc = ep_crc8(hdr, 2, 0);
-        crc = ep_crc8(p->buf, p->len, crc);
-        p->state = 0;
-        return (crc == c) ? 1 : -1;
+    if (k >= p->n) { p->n = 0; return; }
+    memmove(p->win, p->win + k, (size_t)(p->n - k));
+    p->n -= k;
+}
+
+static inline void ep_push(ep_parser *p, uint8_t c)
+{
+    if (p->n >= (int)sizeof(p->win)) ep_drop(p, 1);
+    p->win[p->n++] = c;
+}
+
+static inline int ep_poll(ep_parser *p)
+{
+    for (;;) {
+        int i = 0;
+        while (i < p->n && p->win[i] != EP_SYNC) i++;
+        if (i) ep_drop(p, i);
+        if (p->n < 3) return 0;
+        uint8_t len = p->win[2];
+        if (len > EP_MAX_PAYLOAD) { ep_drop(p, 1); continue; }
+        if (p->n < len + 4) return 0;
+        if (ep_crc8(p->win + 1, len + 2, 0) != p->win[3 + len]) { ep_drop(p, 1); return -1; }
+        p->type = p->win[1];
+        p->len = len;
+        memcpy(p->buf, p->win + 3, len);
+        ep_drop(p, len + 4);
+        return 1;
     }
-    }
-    p->state = 0;
-    return 0;
 }
 
 #endif /* ESP_PROTO_H */

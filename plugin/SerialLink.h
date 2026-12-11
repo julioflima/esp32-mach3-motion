@@ -36,6 +36,7 @@ public:
     void SendSetPos(int32_t x, int32_t y);
 
     EspStatus Status();
+    int DeviceBuffered();        // fatias no ESP32 (estimado, inclui as em voo)
     bool Connected();            // recebeu status nos últimos 500 ms
 
 private:

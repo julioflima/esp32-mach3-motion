@@ -1,5 +1,8 @@
 name: Build
 
+permissions:
+  contents: write
+
 on:
   push:
   pull_request:
@@ -56,3 +59,35 @@ jobs:
         with:
           name: Esp32Motion-firmware
           path: out/*.bin
+
+  release:
+    # Publica uma Release pública com a DLL e o firmware a cada push na main
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, plugin, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Organizar arquivos
+        run: |
+          mkdir -p upload
+          cp dist/Esp32Motion-dll/Esp32Motion.dll upload/
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin upload/Esp32Motion-firmware-completo.bin
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin upload/Esp32Motion-firmware-app.bin
+          ls -la upload
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Build mais recente (main)"
+          prerelease: true
+          make_latest: false
+          body: |
+            Build automático do último commit (${{ github.sha }}).
+
+            **Esp32Motion.dll** → copie para `C:\Mach3\PlugIns\`
+            **Esp32Motion-firmware-completo.bin** → grave no ESP32 no endereço `0x0` (ex.: https://espressif.github.io/esptool-js/)
+            **Esp32Motion-firmware-app.bin** → só a aplicação (endereço `0x10000`), para quem já usa a Arduino IDE
+
+            Ou grave pela Arduino IDE abrindo `firmware/Esp32Motion/Esp32Motion.ino`.
+          files: upload/*

@@ -171,10 +171,14 @@ static void LoadSettings()
         }
         base[k] = 0;
         if (!base[0]) strcpy_s(base, "MACH3");
-        LARGE_INTEGER q;
-        QueryPerformanceCounter(&q);
-        unsigned r = (unsigned)(q.LowPart ^ (q.LowPart >> 16) ^ GetCurrentProcessId()) & 0xFFFF;
-        _snprintf_s(g_cfg.machId, sizeof(g_cfg.machId), _TRUNCATE, "%s-%04X", base, r);
+        // same pattern as the boards (ESP32-Motion-B2C3): end of this PC's network MAC address
+        char mac[8] = "";
+        if (!SerialLink::MacSuffix(mac)) {
+            LARGE_INTEGER q;
+            QueryPerformanceCounter(&q);
+            _snprintf_s(mac, sizeof(mac), _TRUNCATE, "%04X", (unsigned)(q.LowPart ^ (q.LowPart >> 16) ^ GetCurrentProcessId()) & 0xFFFF);
+        }
+        _snprintf_s(g_cfg.machId, sizeof(g_cfg.machId), _TRUNCATE, "%s-%s", base, mac);
         WritePrivateProfileStringA("ESP32", "MachId", g_cfg.machId, g_iniPath);
     }
     GetPrivateProfileStringA("ESP32", "MachName", "", g_cfg.machName, sizeof(g_cfg.machName), g_iniPath);
@@ -970,6 +974,7 @@ __declspec(dllexport) void Update()
         IoStatus io = g_link.Io();
         if (st.flags & EPF_WATCHDOG)     SetMachError(MSG_WATCHDOG);
         else if (st.flags & EPF_SEQ_ERR) SetMachError(MSG_SEQ_ERR);
+        else if (io.flags & EPIO_PAIR_CHANGED) SetMachError(MSG_PAIR_CHANGED);
         else if ((st.flags & EPF_INPUT) && (io.flags & EPIO_ESTOP_INPUT)) SetMachError(MSG_ESTOP_INPUT);
         else if ((st.flags & EPF_INPUT) && (io.flags & EPIO_LIMIT_TRIP))  SetMachError(MSG_LIMIT_TRIP);
         else                             SetMachError(MSG_ESTOP);

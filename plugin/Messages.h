@@ -34,6 +34,7 @@ enum MsgId {
     MSG_PAIRED_NOT_FOUND,   // %s board ID
     MSG_PAIRED_OTHER,       // %s board ID, %s Mach3 ID it is paired with
     MSG_PAIRED,             // %s board ID, %s this Mach3 ID
+    MSG_PAIR_CHANGED,
     MSG_COUNT
 };
 
@@ -75,4 +76,5 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_PAIRED_NOT_FOUND */ "ESP32: board %s not found on Wi-Fi - is it on and on the same network?",
     /* MSG_PAIRED_OTHER     */ "ESP32: board %s is paired with Mach3 %s - pair it with this Mach3 on its page or by USB",
     /* MSG_PAIRED           */ "ESP32: board %s paired with this Mach3 [%s]",
+    /* MSG_PAIR_CHANGED     */ "ESP32: pairing changed on the board - machine stopped (E-stop)",
 };

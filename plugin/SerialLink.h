@@ -66,6 +66,8 @@ public:
     static bool Probe(const char *port, DWORD baud, DWORD timeoutMs);
     // Lists the existing COM ports (Windows registry), without duplicates.
     static int ListPorts(char ports[][32], int max);
+    // Last 4 hex digits of this PC's first network adapter MAC (e.g. "7A31"); false if none.
+    static bool MacSuffix(char out[8]);
     // Wi-Fi discovery: UDP broadcast, lists the ESP32s that answered.
     // The query carries this Mach3's ID, name and profile, so the boards can list it on their page.
     static int Discover(FoundEsp *out, int max, DWORD timeoutMs, const char *id, const char *name, const char *profile);

@@ -66,6 +66,7 @@
 #define MC_ISR_ATTR IRAM_ATTR
 #include "esp_proto.h"
 #include "motion_core.h"
+#include "web_page.h"
 
 /* ------------ configuration ------------ */
 #define NUM_MOTORS  4          /* 1 to 4 (the plugin uses min(this, Motors= in the .ini)) */
@@ -462,11 +463,30 @@ static void setupMpg()
     pcnt_unit_start(mpgUnit);
 }
 
+/* Pairing change (page + BOOT, or USB). Allowed while the machine runs, but if the Mach3
+ * that drives it is no longer the paired one (or the board is unpaired), the machine stops. */
+static void applyPairChange(const char *id)
+{
+    const char *driver = helloId[activeLink];
+    bool live = mc.enabled && !mc.estop;
+    bool driverLoses = !id[0] || strcmp(driver, id) != 0;
+    savePair(id);
+    if (live && driverLoses) {
+        mc.ioFlags |= EPIO_PAIR_CHANGED;
+        doEstop();
+    }
+#if WIFI_ENABLE
+    if (activeLink == LINK_TCP && pairedId[0] && strcmp(helloId[LINK_TCP], pairedId) != 0) {
+        tcpDenied = true;                /* that Wi-Fi Mach3 can no longer drive the machine */
+        selectLink(LINK_USB);
+    }
+#endif
+}
+
 static void handleFrame(uint8_t link)
 {
     ep_parser &parser = parsers[link];
     const uint8_t *b = parser.buf;
-    bool live = mc.enabled && !mc.estop;
     if (link == LINK_USB) lastUsbMs = millis();
 
     if (parser.type == EP_HELLO) {
@@ -487,12 +507,11 @@ static void handleFrame(uint8_t link)
         if (link == LINK_TCP && tcpDenied) { sendStatus(link); sendInfo(link); return; }
     }
     if (parser.type == EP_PAIR) {
-        /* pairing is accepted only over the USB cable, only while the motors are stopped */
-        if (link == LINK_USB && !live) {
+        /* pairing is accepted only over the USB cable (the cable proves who is at the machine) */
+        if (link == LINK_USB) {
             char id[EP_ID_MAX + 1];
             readId(b, parser.len, id);
-            savePair(id);
-            if (activeLink == LINK_TCP && strcmp(helloId[LINK_TCP], pairedId) != 0) selectLink(LINK_USB);
+            applyPairChange(id);
         }
         sendInfo(link);
         return;
@@ -654,17 +673,6 @@ static void handleFrame(uint8_t link)
 #if WIFI_ENABLE
 static bool motorsLive() { return mc.enabled && !mc.estop; }
 
-static String htmlEsc(const String &s)
-{
-    String o;
-    for (size_t i = 0; i < s.length(); i++) {
-        char c = s[i];
-        if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '&') o += "&amp;";
-        else if (c == '"') o += "&quot;"; else o += c;
-    }
-    return o;
-}
-
 /* other ESP32 Motion boards found on the network (shown on the page) */
 struct Peer { uint32_t ip; char name[EP_ID_MAX + 1]; char ver[12]; char chip[8]; char state[8]; char pair[EP_ID_MAX + 1]; uint32_t ms; };
 static Peer peers[8];
@@ -675,20 +683,10 @@ static char     pendingPair[EP_ID_MAX + 1];
 static bool     pendingActive = false;      /* pendingPair = "" means unpair */
 static uint32_t pendingMs = 0;
 
-static void applyPairChange(const char *id)
-{
-    savePair(id);
-    /* a Wi-Fi Mach3 that is no longer the paired one loses control */
-    if (activeLink == LINK_TCP && pairedId[0] && strcmp(helloId[LINK_TCP], pairedId) != 0) {
-        tcpDenied = true;
-        selectLink(LINK_USB);
-    }
-}
-
 static void pollPendingPair()
 {
     if (!pendingActive) return;
-    if (millis() - pendingMs > 30000 || motorsLive()) { pendingActive = false; return; }
+    if (millis() - pendingMs > 30000) { pendingActive = false; return; }
     if (digitalRead(PIN_BOOT) == LOW) { applyPairChange(pendingPair); pendingActive = false; }
 }
 
@@ -699,104 +697,125 @@ static bool deviceBusy()
     return activeLink == LINK_USB && lastUsbMs && millis() - lastUsbMs < 1000;
 }
 
-static String ago(uint32_t ms)
+static uint32_t setupHoldUntil = 0;     /* keep the setup network open until then (first setup) */
+
+static String jsonEsc(const String &s)
 {
-    uint32_t s = (millis() - ms) / 1000;
-    if (s < 2) return "now";
-    if (s < 120) return String(s) + " s ago";
-    return String(s / 60) + " min ago";
+    String o;
+    for (size_t i = 0; i < s.length(); i++) {
+        char c = s[i];
+        if (c == '"' || c == '\\') { o += '\\'; o += c; }
+        else if ((uint8_t)c < 0x20) o += ' ';
+        else o += c;
+    }
+    return o;
 }
 
-static void webPage(const String &note)
+static const char *stateName()
 {
-    String h = F("<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                 "<title>ESP32 Motion</title><style>body{font-family:sans-serif;background:#0d1117;color:#e5e7eb;"
-                 "max-width:460px;margin:24px auto;padding:0 16px}input,button{width:100%;padding:10px;margin:6px 0;"
-                 "font-size:16px;box-sizing:border-box}button{background:#14b8a6;color:#fff;border:0;border-radius:6px}"
-                 ".box{background:#111827;border:1px solid #14b8a6;border-radius:8px;padding:12px;margin:12px 0;line-height:1.6}"
-                 "table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:4px 2px;border-bottom:1px solid #1f2937}"
-                 "a{color:#5eead4}.note{color:#fcd34d}.ok{color:#86efac}.bad{color:#fca5a5}h3{margin:18px 0 4px}"
-                 "</style></head><body>");
-    h += String("<h2>") + machineName + " <small style='color:#94a3b8'>(" + chipId + ")</small></h2><div class='box'>";
-    h += String("Address: <b>http://") + machineName + ".local</b><br>Board ID: <b>" + chipId + "</b> &nbsp; Firmware: " FW_VERSION "<br>";
-    String net = "not connected";
-    if (WiFi.status() == WL_CONNECTED)
-        net = htmlEsc(WiFi.SSID()) + " (" + WiFi.localIP().toString() + ", " + String(WiFi.RSSI()) + " dBm)";
-    h += "Wi-Fi: " + net + "<br>";
-    h += String("Motors: ") + (mc.estop ? "E-stop" : (mc.enabled ? "enabled" : "disabled")) + "<br>";
-    if (pairedId[0]) h += String("Paired with Mach3: <b class='ok'>") + pairedId + "</b>";
-    else h += F("Paired with Mach3: <b class='note'>none</b> (connect Mach3 by USB once to pair)");
-    h += "</div>";
-    if (note.length()) h += "<p class='note'>" + note + "</p>";
-    if (pendingActive)
-        h += String("<p class='note'>Press the BOOT button on this ESP32 within 30 s to confirm: ") +
-             (pendingPair[0] ? String("pair with ") + pendingPair : String("unpair")) + ". Then reload this page.</p>";
+    if (mc.estop) return "E-stop";
+    return mc.enabled ? "Running" : "Stopped";
+}
 
-    /* Mach3 instances */
-    h += F("<h3>Mach3 on this network</h3><table><tr><th>Mach3</th><th>Link</th><th>Last</th><th>State</th></tr>");
-    bool any = false;
+static void sendJson(int code, const String &body)
+{
+    web.sendHeader("Access-Control-Allow-Origin", "*");   /* other boards' pages call this API */
+    web.sendHeader("Cache-Control", "no-store");
+    web.send(code, "application/json", body);
+}
+
+static void apiError(const char *text) { sendJson(200, String("{\"ok\":false,\"error\":\"") + text + "\"}"); }
+
+static void apiState()
+{
+    String j = "{\"chip\":\"" + String(chipId) + "\",\"name\":\"" + machineName + "\",\"fw\":\"" FW_VERSION "\",\"state\":\"" + stateName() + "\"";
+    j += ",\"paired\":\"" + String(pairedId) + "\",\"pairedName\":\"";
+    for (int i = 0; i < 6; i++) if (seen[i].ms && pairedId[0] && strcmp(seen[i].id, pairedId) == 0) { j += seen[i].name; break; }
+    j += "\"";
+    bool con = WiFi.status() == WL_CONNECTED;
+    j += ",\"wifi\":{\"ssid\":\"" + jsonEsc(wifiSsid) + "\",\"saved\":" + (wifiSsid.length() ? "true" : "false") +
+         ",\"connected\":" + (con ? "true" : "false") + ",\"rssi\":" + String(con ? WiFi.RSSI() : 0) +
+         ",\"ip\":\"" + (con ? WiFi.localIP().toString() : String("")) + "\",\"ap\":" + (apOn ? "true" : "false") + ",\"safe\":false}";
+    j += ",\"pending\":{\"active\":" + String(pendingActive ? "true" : "false") + ",\"id\":\"" + pendingPair + "\",\"left\":" +
+         String(pendingActive ? (30000 - (millis() - pendingMs)) / 1000 : 0) + "}";
+    j += ",\"mach3\":[";
+    bool first = true;
     for (int i = 0; i < 6; i++) {
         if (!seen[i].ms) continue;
-        any = true;
-        bool active = seen[i].link != SEEN_SEARCH && (seen[i].link == activeLink) && strcmp(helloId[activeLink], seen[i].id) == 0 &&
-                      (seen[i].link == LINK_USB ? (lastUsbMs && millis() - lastUsbMs < 1000) : (tcpClient && tcpClient.connected()));
-        String who = String("<b>") + (seen[i].name[0] ? seen[i].name : seen[i].id) + "</b>";
-        if (seen[i].prof[0]) who += String(" (") + seen[i].prof + ")";
-        who += String("<br><small>") + seen[i].id + "</small>";
-        h += String("<tr><td>") + who + (strcmp(seen[i].id, pairedId) == 0 ? " *" : "") + "</td><td>" +
-             (seen[i].link == SEEN_USB ? String("USB") : String("Wi-Fi ") + IPAddress(seen[i].ip).toString() +
-              (seen[i].link == SEEN_SEARCH ? "<br><small>searching</small>" : "")) + "</td><td>" + ago(seen[i].ms) + "</td><td>" +
-             String(seen[i].denied ? "<span class='bad'>not paired here</span>" : (active ? "<span class='ok'>connected</span>" : "-")) + "</td></tr>";
-        if (strcmp(seen[i].id, pairedId) != 0)
-            h += String("<tr><td colspan='4'><form method='POST' action='/pair'><input type='hidden' name='id' value='") + seen[i].id +
-                 "'><button style='padding:6px'>Pair with " + (seen[i].name[0] ? seen[i].name : seen[i].id) + "</button></form></td></tr>";
+        bool active = seen[i].link != SEEN_SEARCH && seen[i].link == activeLink && strcmp(helloId[activeLink], seen[i].id) == 0 &&
+                      (seen[i].link == LINK_USB ? (lastUsbMs && millis() - lastUsbMs < 1000) : (tcpClient && tcpClient.connected() && !tcpDenied));
+        if (!first) j += ",";
+        first = false;
+        j += "{\"id\":\"" + String(seen[i].id) + "\",\"name\":\"" + seen[i].name + "\",\"prof\":\"" + seen[i].prof + "\",\"link\":\"" +
+             (seen[i].link == SEEN_USB ? "usb" : (seen[i].link == SEEN_TCP ? "wifi" : "search")) + "\",\"ip\":\"" +
+             (seen[i].ip ? IPAddress(seen[i].ip).toString() : String("")) + "\",\"ago\":" + String((millis() - seen[i].ms) / 1000) +
+             ",\"connected\":" + (active ? "true" : "false") + "}";
     }
-    if (!any) h += F("<tr><td colspan='4'>none yet</td></tr>");
-    h += F("</table><small>* = paired. Pair here (then press BOOT on the board), or connect that Mach3 by USB once.</small>");
-    if (pairedId[0]) h += F("<form method='POST' action='/unpair'><button style='background:#b45309'>Unpair</button></form>");
-
-    /* other boards */
-    h += F("<h3>ESP32 Motion on this network</h3><table><tr><th>Name</th><th>ID</th><th>State</th><th>Paired with</th></tr>");
-    h += String("<tr><td>") + machineName + " (this one)</td><td>" + chipId + "</td><td>" + (deviceBusy() ? "busy" : "free") + "</td><td>" + (pairedId[0] ? pairedId : "-") + "</td></tr>";
+    j += "],\"peers\":[";
+    first = true;
     for (int i = 0; i < 8; i++) {
         if (!peers[i].ms || millis() - peers[i].ms > 45000) continue;
-        String ip = IPAddress(peers[i].ip).toString();
-        h += String("<tr><td><a href='http://") + ip + "/'>" + peers[i].name + "</a></td><td>" + peers[i].chip + "</td><td>" +
-             peers[i].state + "</td><td>" + peers[i].pair + "</td></tr>";
+        if (!first) j += ",";
+        first = false;
+        j += "{\"ip\":\"" + IPAddress(peers[i].ip).toString() + "\",\"name\":\"" + jsonEsc(peers[i].name) + "\",\"chip\":\"" +
+             jsonEsc(peers[i].chip) + "\",\"state\":\"" + jsonEsc(peers[i].state) + "\",\"pair\":\"" + jsonEsc(peers[i].pair) + "\"}";
     }
-    h += F("</table><small>Updated every 15 s. Tap a name to open that board.</small>");
-
-    /* settings */
-    h += F("<h3>Settings</h3><form method='POST' action='/save'><b>Machine name</b> (address http://name.local)"
-           "<input name='name' maxlength='24' placeholder='router' value='");
-    h += machineName;
-    h += F("'><b>Wi-Fi network</b><input name='ssid' maxlength='32' placeholder='Network name (SSID)' value='");
-    h += htmlEsc(wifiSsid);
-    h += F("'><input name='pass' type='password' maxlength='64' placeholder='Password (empty = keep)'><button>Save and restart</button></form>"
-           "<form method='POST' action='/forget'><button style='background:#b91c1c'>Forget Wi-Fi network</button></form>"
-           "<p>Changes are accepted only while the motors are disabled (Mach3 in E-stop).</p></body></html>");
-    web.send(200, "text/html", h);
+    j += "]}";
+    sendJson(200, j);
 }
 
-static void webSave(bool forget)
+static void apiPair()
 {
-    if (motorsLive()) { webPage("Press E-stop in Mach3 first: the ESP32 restarts after saving."); return; }
-    prefs.begin("wifi", false);
-    if (forget) prefs.clear();
-    else {
-        String ssid = web.arg("ssid"), pass = web.arg("pass");
-        if (ssid.length()) prefs.putString("ssid", ssid);
-        if (pass.length() || ssid != wifiSsid) prefs.putString("pass", pass);
-    }
+    /* allowed while the machine runs; confirmed by the BOOT button of THIS board */
+    String a = web.arg("id");
+    cleanId(a.c_str(), a.length(), pendingPair);
+    pendingActive = true;
+    pendingMs = millis();
+    sendJson(200, "{\"ok\":true}");
+}
+
+static void apiName()
+{
+    char n[EP_ID_MAX + 1];
+    String a = web.arg("name");
+    a.toLowerCase();
+    cleanId(a.c_str(), a.length(), n);
+    if (!n[0]) { apiError("Enter a name: letters, digits and -"); return; }
+    strcpy(machineName, n);
+    prefs.begin("motion", false);
+    prefs.putString("name", machineName);
     prefs.end();
-    if (!forget && web.hasArg("name")) {
-        char n[EP_ID_MAX + 1];
-        String a = web.arg("name");
-        a.toLowerCase();
-        cleanId(a.c_str(), a.length(), n);
-        if (n[0]) { prefs.begin("motion", false); prefs.putString("name", n); prefs.end(); }
-    }
-    web.send(200, "text/html", "<html><body style='font-family:sans-serif'>Saved. Restarting...</body></html>");
+    WiFi.setHostname(machineName);
+    if (mdnsOn) { MDNS.end(); mdnsOn = false; }   /* pollWifi announces the new name */
+    sendJson(200, "{\"ok\":true}");
+}
+
+static void apiWifi()
+{
+    if (motorsLive()) { apiError("Stop the machine first (E-stop in Mach3)."); return; }
+    String ssid = web.arg("ssid"), pass = web.arg("pass");
+    if (!ssid.length()) { apiError("Enter the network name."); return; }
+    if (!pass.length() && ssid == wifiSsid) pass = wifiPass;      /* empty = keep the password */
+    prefs.begin("wifi", false);
+    prefs.putString("ssid", ssid);
+    prefs.putString("pass", pass);
+    prefs.end();
+    wifiSsid = ssid;
+    wifiPass = pass;
+    setupHoldUntil = millis() + 180000;       /* keep the setup network: the phone may be on it */
+    lastOnlineMs = millis();
+    WiFi.disconnect(false);
+    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    sendJson(200, "{\"ok\":true}");
+}
+
+static void apiForget()
+{
+    if (motorsLive()) { apiError("Stop the machine first (E-stop in Mach3)."); return; }
+    prefs.begin("wifi", false);
+    prefs.clear();
+    prefs.end();
+    sendJson(200, "{\"ok\":true}");
     delay(500);
     ESP.restart();
 }
@@ -841,24 +860,13 @@ static void setupWifi()
     tcpServer.begin();
     tcpServer.setNoDelay(true);
     udp.begin(EP_UDP_PORT);
-    web.on("/", HTTP_GET, []() { webPage(""); });
-    web.on("/save", HTTP_POST, []() { webSave(false); });
-    web.on("/forget", HTTP_POST, []() { webSave(true); });
-    web.on("/pair", HTTP_POST, []() {
-        if (motorsLive()) { webPage("Press E-stop in Mach3 first."); return; }
-        String a = web.arg("id");
-        cleanId(a.c_str(), a.length(), pendingPair);
-        pendingActive = pendingPair[0] != 0;
-        pendingMs = millis();
-        webPage("");
-    });
-    web.on("/unpair", HTTP_POST, []() {
-        if (motorsLive()) { webPage("Press E-stop in Mach3 first."); return; }
-        pendingPair[0] = 0;
-        pendingActive = true;
-        pendingMs = millis();
-        webPage("");
-    });
+    web.on("/", HTTP_GET, []() { web.send_P(200, "text/html", WEB_PAGE); });
+    web.on("/api/state", HTTP_GET, apiState);
+    web.on("/api/pair", HTTP_POST, apiPair);
+    web.on("/api/name", HTTP_POST, apiName);
+    web.on("/api/wifi", HTTP_POST, apiWifi);
+    web.on("/api/forget", HTTP_POST, apiForget);
+    web.on("/api/done", HTTP_POST, []() { setupHoldUntil = 0; sendJson(200, "{\"ok\":true}"); });
     web.begin();
 }
 
@@ -868,7 +876,7 @@ static void pollWifi()
      * switched off again as soon as the ESP32 is on your Wi-Fi */
     if (WiFi.status() == WL_CONNECTED) {
         lastOnlineMs = millis();
-        if (apOn) stopAp();
+        if (apOn && (int32_t)(millis() - setupHoldUntil) >= 0) stopAp();   /* not during the first setup */
     } else if (!apOn && (!wifiSsid.length() || millis() - lastOnlineMs > 20000)) {
         startAp();
     }

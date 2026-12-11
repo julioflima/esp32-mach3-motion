@@ -1,8 +1,29 @@
 // SerialLink.cpp
 #include <winsock2.h>          // before windows.h (included by SerialLink.h)
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include "SerialLink.h"
 #include <stdio.h>
+#include <stdlib.h>
+
+bool SerialLink::MacSuffix(char out[8])
+{
+    ULONG len = 0;
+    if (GetAdaptersInfo(NULL, &len) != ERROR_BUFFER_OVERFLOW || len == 0) return false;
+    IP_ADAPTER_INFO *info = (IP_ADAPTER_INFO *)malloc(len);
+    if (!info) return false;
+    bool ok = false;
+    if (GetAdaptersInfo(info, &len) == NO_ERROR) {
+        for (IP_ADAPTER_INFO *a = info; a && !ok; a = a->Next) {
+            if (a->AddressLength < 6) continue;
+            if (a->Type == MIB_IF_TYPE_LOOPBACK) continue;
+            _snprintf_s(out, 8, _TRUNCATE, "%02X%02X", a->Address[a->AddressLength - 2], a->Address[a->AddressLength - 1]);
+            ok = true;
+        }
+    }
+    free(info);
+    return ok;
+}
 
 static bool NetInit()
 {

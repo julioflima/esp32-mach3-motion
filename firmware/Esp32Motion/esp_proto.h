@@ -63,6 +63,7 @@ enum {
 #define EPIO_LIMIT_TRIP   0x04  /* a limit input stopped the motion (E-stop)          */
 #define EPIO_ESTOP_INPUT  0x08  /* the E-stop input stopped the motion                */
 #define EPIO_DENIED       0x10  /* Wi-Fi: this ESP32 is paired with another Mach3 ID  */
+#define EPIO_PAIR_CHANGED 0x20  /* stopped: the Mach3 driving it lost the pairing    */
 
 /* EP_IO_STATUS homeState */
 enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FAIL };

@@ -32,8 +32,10 @@
  *  - only one link controls the machine; the other link can take over only while the
  *    motors are disabled or in E-stop;
  *  - over Wi-Fi the watchdog is 400 ms (Wi-Fi has larger delay spikes than USB);
- *  - setup: with no network saved (or not reachable for 20 s) the ESP32 opens the network
- *    "ESP32-Motion-XXXX" (password esp32motion); open http://192.168.4.1 and enter your Wi-Fi.
+ *  - setup: with no network saved (or not reachable for 20 s) the ESP32 opens the OPEN setup
+ *    network "ESP32-Motion-XXXX" (no password); open http://192.168.4.1 and enter your Wi-Fi.
+ *    As soon as it joins your Wi-Fi (protected by your Wi-Fi password) the setup network is
+ *    switched off.
  *    Hold BOOT for 3 s while powering on to forget the saved network.
  */
 
@@ -78,9 +80,10 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.7.0"
+#define FW_VERSION  "0.7.1"
 #define PIN_BOOT    0          /* BOOT button: hold 3 s at power on = forget the Wi-Fi network */
-#define AP_PASS     "esp32motion"   /* password of the setup network (8+ characters) */
+#define AP_PASS     ""         /* setup network password: "" = open (it is switched off once
+                                  the ESP32 joins your Wi-Fi); or 8+ characters */
 
 /* ------------ state ------------ */
 static mc_state mc;
@@ -191,6 +194,7 @@ static String     wifiSsid, wifiPass;
 static char       hostName[24];
 static uint32_t   wifiStartMs = 0;
 static bool       apOn = false, mdnsOn = false;
+static uint32_t   lastOnlineMs = 0;   /* last time the saved Wi-Fi was connected */
 #endif
 
 static void writeLink(uint8_t link, const uint8_t *f, int n)
@@ -555,8 +559,17 @@ static void startAp()
     WiFi.mode(WIFI_AP_STA);                      /* keeps trying the saved network meanwhile */
     char apName[32];
     snprintf(apName, sizeof(apName), "ESP32-Motion-%s", hostName + 13);
-    WiFi.softAP(apName, AP_PASS);
+    if (strlen(AP_PASS) >= 8) WiFi.softAP(apName, AP_PASS);
+    else WiFi.softAP(apName);                    /* open: only for the first setup */
     apOn = true;
+}
+
+static void stopAp()
+{
+    if (!apOn) return;
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    apOn = false;
 }
 
 static void setupWifi()
@@ -585,6 +598,7 @@ static void setupWifi()
     if (wifiSsid.length()) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
     else startAp();
     wifiStartMs = millis();
+    lastOnlineMs = wifiStartMs;
 
     tcpServer.begin();
     tcpServer.setNoDelay(true);
@@ -597,7 +611,14 @@ static void setupWifi()
 
 static void pollWifi()
 {
-    if (!apOn && WiFi.status() != WL_CONNECTED && millis() - wifiStartMs > 20000) startAp();
+    /* setup network: open only while the saved Wi-Fi is missing or unreachable for 20 s,
+     * switched off again as soon as the ESP32 is on your Wi-Fi */
+    if (WiFi.status() == WL_CONNECTED) {
+        lastOnlineMs = millis();
+        if (apOn) stopAp();
+    } else if (!apOn && (!wifiSsid.length() || millis() - lastOnlineMs > 20000)) {
+        startAp();
+    }
     if (!mdnsOn && WiFi.status() == WL_CONNECTED) {
         mdnsOn = MDNS.begin(hostName);
         if (mdnsOn) MDNS.addService("esp32motion", "tcp", EP_TCP_PORT);

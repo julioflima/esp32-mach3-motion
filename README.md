@@ -60,7 +60,7 @@ How to use it, in five steps:
 
 The ESP32 can also talk to Mach3 **over Wi-Fi**, as a second link next to USB: the machine can be across the room from the PC with no cable at all.
 
-1. **Put the ESP32 on your network (once)** - power it; it opens the network `ESP32-Motion-XXXX` (password `esp32motion`). Join it with your phone, open **http://192.168.4.1**, type your Wi-Fi name and password, press *Save and restart*.
+1. **Put the ESP32 on your network (once)** - power it; it opens the setup network `ESP32-Motion-XXXX` (no password). Join it with your phone, open **http://192.168.4.1**, type your Wi-Fi name and password, press *Save and restart*. Once the ESP32 is on your Wi-Fi the setup network turns off.
 2. **Connect Mach3** - with `Port=AUTO` (the default) the plugin tries USB first and then searches the Wi-Fi network by itself. Press **RESET** in Mach3; the status line shows `ESP32: connected on TCP:192.168.x.x`.
 3. **Check it** - the ESP32 status page (`http://esp32-motion-XXXX.local`) shows the Wi-Fi signal, which link drives the machine and the motor state.
 

@@ -2,6 +2,10 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.7.1 - 2026-12-11
+- Wi-Fi setup network `ESP32-Motion-XXXX` is now **open (no password)** for the first setup, and is **switched off as soon as the ESP32 joins your Wi-Fi**. It opens again only if your network is unreachable for 20 s. `AP_PASS` can still set a password.
+- The compiled DLL and firmware are also kept in the `bin/` folder of the repository.
+
 ## v0.7.0 - 2026-12-11
 - **Wi-Fi link, together with USB.** The same protocol over TCP port 5150; the plugin finds the ESP32 with a UDP broadcast (port 5151). `Port=AUTO` tries USB first, then Wi-Fi; new values `Port=WIFI` and `Port=TCP:<address>`.
 - **Setup page**: with no network saved the ESP32 opens `ESP32-Motion-XXXX` (password `esp32motion`); http://192.168.4.1 saves your Wi-Fi. Status page at `http://esp32-motion-XXXX.local`. Hold BOOT 3 s at power on to forget the network.

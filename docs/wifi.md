@@ -20,12 +20,12 @@ flowchart LR
 
 ## 1. Put the ESP32 on your network (once)
 
-1. Power the ESP32. With no network saved it opens its own setup network: **`ESP32-Motion-XXXX`**, password **`esp32motion`**.
+1. Power the ESP32. With no network saved it opens its own setup network **`ESP32-Motion-XXXX`**, **without a password** (it only exists for this first setup).
 2. Join that network with a phone and open **http://192.168.4.1**.
 3. Type the name (SSID) and password of your Wi-Fi and press **Save and restart**.
 4. The ESP32 restarts and joins your network. The same page is then at **http://esp32-motion-XXXX.local** (or the IP your router gave it): it shows the Wi-Fi signal, which link drives the machine and the motor state.
 
-If the saved network cannot be reached for 20 s after power on, the setup network opens again (the ESP32 keeps trying your network in the meantime).
+As soon as the ESP32 joins your Wi-Fi, **the setup network is switched off**: from then on the ESP32 is reached only through your network, protected by your Wi-Fi password. If your network cannot be reached for 20 s, the setup network opens again so you can fix it (the ESP32 keeps trying your network meanwhile) and closes again when it connects.
 To forget the saved network: **hold the BOOT button for 3 s while powering on** (the LED blinks fast), or press **Forget network** on the page.
 
 Wi-Fi settings are accepted only while the motors are disabled (Mach3 in E-stop), because saving restarts the ESP32.
@@ -59,7 +59,7 @@ Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now an
 - Feed Hold, Stop and releasing a jog key act after the queued motion, so over Wi-Fi they react a little later (about 250 ms / 150 ms). The E-stop input and the limit switches are not affected: they act inside the ESP32 interrupt.
 - **Only one link drives the machine.** The other link can take over only while the motors are disabled or in E-stop. A second PC that connects while the machine runs gets status answers only; its commands are ignored.
 - If Wi-Fi drops while the machine runs, the watchdog stops it within 400 ms (E-stop, press RESET when the link is back).
-- Keep the machine on a **trusted network**: anyone on the same network can connect while the machine is stopped. Change `AP_PASS` in the sketch if you want another setup password.
+- Keep the machine on a **trusted network**: anyone on the same network can connect while the machine is stopped. The open setup network exists only while the ESP32 has no working Wi-Fi; to protect it too, set `AP_PASS` in the sketch (8+ characters).
 
 ## Tips
 

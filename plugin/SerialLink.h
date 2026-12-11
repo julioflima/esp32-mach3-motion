@@ -44,7 +44,8 @@ public:
 
     EspStatus Status();
     int  DeviceBuffered();       // fatias no ESP32 (estimado, inclui as em voo)
-    bool Connected();            // recebeu status nos últimos 500 ms
+    bool Connected();            // recebeu status nos últimos 300 ms
+    bool AckLost();              // MOVE enviado sem confirmação há mais de EP_ACK_TIMEOUT_MS
 
 private:
     static DWORD WINAPI ThreadProc(LPVOID p);
@@ -63,4 +64,7 @@ private:
     int      m_axes = 2;
     uint8_t  m_seq = 0;
     int      m_inFlight = 0;     // fatias enviadas ainda não refletidas no "free"
+    bool     m_ackPending = false;
+    DWORD    m_lastMoveTick = 0;
+    void     ResetFlow();
 };

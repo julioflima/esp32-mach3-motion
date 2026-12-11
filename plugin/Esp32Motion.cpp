@@ -445,9 +445,16 @@ __declspec(dllexport) void Update()
     }
     if (linkNow && !g_linkOk) SetMachError("ESP32 conectado");
     g_linkOk = linkNow;
+    if (linkNow && g_link.AckLost() && !Engine->EStop) {
+        Engine->EStop = true;            // pacote de movimento sem confirmação
+        g_link.SendEstop();
+        SetMachError("ESP32 nao confirmou pacote de movimento - E-stop");
+    }
     if (linkNow && (st.flags & EPF_ESTOP) && !Engine->EStop) {
-        Engine->EStop = true;            // ESP32 entrou em E-stop (ex.: perdeu o link)
-        SetMachError("ESP32 em E-stop - aperte RESET");
+        Engine->EStop = true;            // ESP32 entrou em E-stop sozinho
+        if (st.flags & EPF_WATCHDOG)     SetMachError("ESP32: watchdog (PC ficou sem comunicar) - aperte RESET");
+        else if (st.flags & EPF_SEQ_ERR) SetMachError("ESP32: faltou pacote de movimento - aperte RESET");
+        else                             SetMachError("ESP32 em E-stop - aperte RESET");
     }
 
     // E-stop

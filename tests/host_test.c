@@ -107,6 +107,40 @@ int main(void)
     CHECK(s.pos[0] == p0 && s.head == s.tail, "E-stop nao parou/limpou");
     printf("ok  E-stop para e limpa o buffer (parou em %d passos)\n", (int)p0);
 
+    /* 5b. watchdog: PC fica mudo no meio do movimento -> nenhuma borda nova */
+    {
+        reset();
+        mc_set_watchdog_ms(&s, EP_WATCHDOG_MS);
+        for (int i = 0; i < 500; i++) push2(150, -150);
+        long t = 0, lastRise = -1, trip = -1;
+        uint8_t prev = 0, st, dr, prevDir = 0;
+        int risesAfter = 0, dirChangesAfter = 0;
+        while (t < 400000) {                      /* 4 s, o PC nunca alimenta o watchdog */
+            mc_tick(&s, &st, &dr);
+            if ((st & ~prev) & 3) { lastRise = t; if (trip >= 0) risesAfter++; }
+            if (trip >= 0 && dr != prevDir) dirChangesAfter++;
+            if (trip < 0 && s.estop) trip = t;
+            prev = st; prevDir = dr; t++;
+        }
+        long expectTrip = (long)(MC_TICK_HZ / 1000) * EP_WATCHDOG_MS;
+        CHECK(trip >= expectTrip && trip <= expectTrip + 2, "watchdog disparou no tick %ld, esperado ~%ld", trip, expectTrip);
+        CHECK(s.wdTripped == 1, "wdTripped nao marcado");
+        CHECK(risesAfter == 0, "%d bordas de STEP depois do watchdog", risesAfter);
+        CHECK(dirChangesAfter == 0, "DIR mudou depois do watchdog");
+        CHECK(prev == 0, "STEP ficou ativo depois do watchdog");
+        CHECK(s.head == s.tail, "buffer nao foi limpo");
+        printf("ok  watchdog: E-stop em %.1f ms, 0 bordas depois (ultima borda %ld ticks antes)\n",
+               trip / (MC_TICK_HZ / 1000.0), trip - lastRise);
+
+        /* com o PC falando (alimentando a cada 20 ms), não dispara */
+        reset();
+        mc_set_watchdog_ms(&s, EP_WATCHDOG_MS);
+        for (int i = 0; i < 300; i++) push2(50, 50);
+        for (long k = 0; k < 200000; k++) { uint8_t a, b; if (k % 2000 == 0) mc_feed_watchdog(&s); mc_tick(&s, &a, &b); }
+        CHECK(!s.estop, "watchdog disparou com o PC comunicando");
+        printf("ok  watchdog nao dispara com o PC comunicando a cada 20 ms\n");
+    }
+
     /* 6. protocolo: montar e ler quadros, inclusive com lixo e CRC errado */
     {
         const int AX = 3, NS = EP_SLICES_PER_PACKET(3);

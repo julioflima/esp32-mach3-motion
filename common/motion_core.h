@@ -42,6 +42,9 @@ typedef struct {
     volatile uint8_t active;         /* executando uma fatia           */
     volatile uint16_t underruns;     /* buffer esvaziou com fatia pendente de chegar */
     volatile uint8_t  flushReq;      /* pedido de limpeza (feito pela ISR) */
+    volatile uint32_t wdTicks;       /* ticks desde o último quadro válido */
+    uint32_t wdLimit;                /* 0 = watchdog desligado             */
+    volatile uint8_t  wdTripped;     /* 1 = E-stop causado pelo watchdog   */
 
     uint16_t ticksPerSlice;
     uint16_t tickInSlice;
@@ -77,12 +80,28 @@ static inline int mc_push(mc_state *s, const int16_t *d)
     return 1;
 }
 
+/* Chamar a cada quadro válido recebido do PC. */
+static inline void mc_feed_watchdog(mc_state *s) { s->wdTicks = 0; }
+
+static inline void mc_set_watchdog_ms(mc_state *s, uint32_t ms)
+{
+    s->wdLimit = (uint32_t)((MC_TICK_HZ / 1000UL) * ms);
+}
+
 /* Chamada a cada tick do timer. Devolve em *stepMask os pinos STEP que
  * devem ficar em nível alto neste tick (todos os outros em baixo) e em
  * *dirMask o nível lógico de DIR (bit=1 -> negativo). */
 static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *dirMask)
 {
     uint8_t steps = 0;
+
+    /* Watchdog dentro da própria interrupção: mesmo que o loop principal
+     * trave, nenhum pulso novo sai depois que o PC fica mudo. */
+    if (s->enabled && !s->estop && s->wdLimit && ++s->wdTicks > s->wdLimit) {
+        s->estop = 1;
+        s->flushReq = 1;
+        s->wdTripped = 1;
+    }
 
     if (s->flushReq) {
         s->tail = s->head;

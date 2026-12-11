@@ -45,6 +45,15 @@ enum {
 #define EPF_MOVING    0x04
 #define EPF_CRC_ERR   0x08  /* houve erro de CRC desde o último status */
 #define EPF_OVERFLOW  0x10  /* MOVE descartado por falta de espaço     */
+#define EPF_WATCHDOG  0x20  /* E-stop: PC ficou mudo além do limite    */
+#define EPF_SEQ_ERR   0x40  /* E-stop: faltou um pacote MOVE (seq pulou) */
+
+/* Watchdog de comunicação: sem nenhum quadro válido do PC por este tempo,
+ * o ESP32 corta os pulsos (E-stop travado até um ENABLE explícito).
+ * O plugin manda algo a cada <= 20 ms. */
+#define EP_WATCHDOG_MS   150
+/* No PC: MOVE sem confirmação (ack) por este tempo -> E-stop no Mach3. */
+#define EP_ACK_TIMEOUT_MS 150
 
 /* ---------- utilitários ---------- */
 static inline uint8_t ep_crc8(const uint8_t *d, int n, uint8_t crc)

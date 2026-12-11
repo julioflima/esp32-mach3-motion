@@ -114,15 +114,32 @@ void SerialLink::WriteFrame(uint8_t type, const uint8_t *payload, uint8_t len)
     LeaveCriticalSection(&m_wcs);
 }
 
+void SerialLink::ResetFlow()
+{
+    EnterCriticalSection(&m_cs);
+    m_q.clear();
+    m_inFlight = 0;
+    m_ackPending = false;
+    LeaveCriticalSection(&m_cs);
+}
+
+bool SerialLink::AckLost()
+{
+    EnterCriticalSection(&m_cs);
+    bool lost = m_ackPending && (GetTickCount() - m_lastMoveTick) > EP_ACK_TIMEOUT_MS;
+    LeaveCriticalSection(&m_cs);
+    return lost;
+}
+
 void SerialLink::SendEstop()
 {
-    ClearQueue();
+    ResetFlow();
     WriteFrame(EP_ESTOP, NULL, 0);
 }
 
 void SerialLink::SendEnable(bool on)
 {
-    ClearQueue();
+    ResetFlow();
     uint8_t b = on ? 1 : 0;
     WriteFrame(EP_ENABLE, &b, 1);
 }
@@ -162,7 +179,7 @@ int SerialLink::DeviceBuffered()
 bool SerialLink::Connected()
 {
     EspStatus s = Status();
-    return s.valid && (GetTickCount() - s.tick) < 500;
+    return s.valid && (GetTickCount() - s.tick) < 300;
 }
 
 void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
@@ -187,7 +204,7 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
             m_status.tick = GetTickCount();
             // O ESP32 responde a cada MOVE; quando o seq confirmado alcança o último
             // enviado, o "free" informado já inclui tudo que mandamos.
-            if (m_status.lastSeq == m_seq) m_inFlight = 0;
+            if (m_status.lastSeq == m_seq) { m_inFlight = 0; m_ackPending = false; }
             LeaveCriticalSection(&m_cs);
         }
     }
@@ -229,6 +246,8 @@ void SerialLink::Run()
             }
             m_seq++;
             m_inFlight += count;
+            if (!m_ackPending) m_lastMoveTick = GetTickCount();   // mede desde o mais antigo sem ack
+            m_ackPending = true;
         }
         LeaveCriticalSection(&m_cs);
 

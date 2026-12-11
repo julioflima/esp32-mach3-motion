@@ -1,6 +1,11 @@
 # ESP32 Motion para Mach3
 
-**Controle 2 motores de passo pelo Mach3 usando um ESP32 barato como placa de movimento USB.**
+**Controle de 1 a 6 motores de passo pelo Mach3 usando um ESP32 barato como placa de movimento USB.**
+
+## ⬇️ Downloads (sempre a versão mais recente)
+- **Plugin Mach3:** [Esp32Motion.dll](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion.dll) → copie para `C:\Mach3\PlugIns\`
+- **Firmware ESP32 (completo, gravar em 0x0):** [Esp32Motion-firmware-completo.bin](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion-firmware-completo.bin)
+- Página com todos os arquivos: [Releases → latest](https://github.com/julioflima/esp32-mach3-motion/releases/tag/latest)
 
 Este projeto substitui as placas "Mach3 USB Interface" (as que usam o plugin `RnRMotion.dll`, que aparecem no Mach3 como *RnRMotionControllerECO-V2.0*) por um **ESP32 DevKit** comum, com **código aberto** dos dois lados: o plugin do Mach3 e o firmware do ESP32.
 
@@ -46,7 +51,11 @@ As chamadas do Mach3 chegam uma de cada vez, mas como cada motor só "liga" ou "
 
 ### Segurança
 - **E-stop** no Mach3 → o plugin manda parar na hora e o ESP32 limpa o buffer.
-- **Cabo desconectado** ou Mach3 travado → sem pacotes por 1 s, o ESP32 entra em E-stop sozinho e desliga o ENABLE.
+- **Watchdog no ESP32 (dentro da interrupção):** 150 ms sem nenhum pacote válido do PC → E-stop. Funciona mesmo que o programa principal do ESP32 trave.
+- **Confirmação (ack) de cada pacote:** todo pacote de movimento é numerado. Se faltar um no ESP32 → E-stop; se o PC não receber a confirmação em 150 ms → E-stop no Mach3.
+- **Sem bordas depois da falha:** em E-stop nenhum pulso novo começa e o DIR não muda; um pulso que já tinha começado apenas termina (volta ao repouso), sem passo extra. O ENABLE é desligado na própria interrupção.
+- **Troca de nível segura:** inversão de STEP/DIR/ENABLE só é aplicada com os motores desabilitados, para a mudança de nível nunca virar um passo no driver.
+- O E-stop fica **travado** até apertar RESET no Mach3.
 - O plugin mantém no máximo **0,5 s** de movimento "à frente" (0,2 s no jog), então um Stop/Reset tem latência curta.
 
 ---
@@ -55,7 +64,7 @@ As chamadas do Mach3 chegam uma de cada vez, mas como cada motor só "liga" ou "
 
 | Item | Valor |
 |---|---|
-| Motores | 2 (mapeáveis para quaisquer eixos do Mach3; padrão X e Y) |
+| Motores | 1 a 6 (`NUM_MOTORS` no firmware e `Motores=` no .ini; padrão 2 = X e Y) |
 | Saídas | STEP + DIR por motor, ENABLE opcional |
 | Frequência máxima de passos | ~45 kHz por motor (limite configurado no Mach3) |
 | Largura do pulso de STEP | 10 µs |

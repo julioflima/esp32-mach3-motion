@@ -89,7 +89,14 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 How to use it, in four steps:
 
 
-1. **Flash the ESP32** - open https://espressif.github.io/esptool-js/, connect the board, flash `Esp32Motion-firmware-full.bin` at `0x0`. (Or Arduino IDE: open `firmware/Esp32Motion/Esp32Motion.ino`, board *ESP32 Dev Module*, upload.)
+1. **Flash the ESP32 with the Arduino IDE** (recommended):
+   1. Install the [Arduino IDE](https://www.arduino.cc/en/software) (version 2).
+   2. *File > Preferences > Additional boards manager URLs*: add `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.
+   3. *Tools > Board > Boards Manager*: search **esp32** and install **esp32 by Espressif Systems** (3.x or newer).
+   4. Download this repository (*Code > Download ZIP*), unzip it and open `firmware/Esp32Motion/Esp32Motion.ino`.
+   5. *Tools > Board*: **ESP32 Dev Module**; *Tools > Port*: the ESP32 COM port. Press **Upload**.
+
+   *Alternative without installing anything:* open https://espressif.github.io/esptool-js/ in Chrome or Edge, press *Connect*, and flash `Esp32Motion-firmware-full.bin` (from [Downloads](#downloads)) at address `0x0`.
 2. **Install the plugin** - copy `Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
 3. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on. For Wi-Fi, see [docs/wifi.md](docs/wifi.md).
 4. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).

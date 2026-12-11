@@ -6,11 +6,15 @@ Source: `firmware/Esp32Motion/` (Arduino sketch). The motion core and the protoc
 
 ## Build and flash
 
-**Without installing anything:** https://espressif.github.io/esptool-js/ -> Connect -> flash `Esp32Motion-firmware-full.bin` (from Releases) at address `0x0`.
+**Arduino IDE (recommended):**
+1. Install the [Arduino IDE](https://www.arduino.cc/en/software) 2.x.
+2. *File > Preferences > Additional boards manager URLs*: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.
+3. *Tools > Board > Boards Manager*: install **esp32 by Espressif Systems**, version 3.x or newer (CI builds with 4.0.0).
+4. Open `firmware/Esp32Motion/Esp32Motion.ino` (keep `esp_proto.h` and `motion_core.h` in the same folder).
+5. *Tools > Board*: **ESP32 Dev Module**; *Tools > Port*: the ESP32 port; **Upload**.
+6. Optional: *Tools > Serial Monitor* must be closed before Mach3 opens the port.
 
-**Arduino IDE:**
-1. Board package **esp32** by Espressif, version 3.x or newer (CI builds with 4.0.0).
-2. Open `firmware/Esp32Motion/Esp32Motion.ino`, board **ESP32 Dev Module**, Upload.
+**Without installing anything:** https://espressif.github.io/esptool-js/ (Chrome or Edge) -> Connect -> flash `Esp32Motion-firmware-full.bin` (from Releases) at address `0x0`.
 
 **Command line:** `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/Esp32Motion`
 

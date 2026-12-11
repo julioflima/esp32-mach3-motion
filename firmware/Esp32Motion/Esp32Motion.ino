@@ -2,7 +2,7 @@
  * Esp32Motion.ino — Firmware ESP32 para o plugin Mach3 "ESP32 Motion"
  * N motores (1 a 6), saídas STEP + DIR (e ENABLE opcional), ligação USB serial.
  *
- * Placa: ESP32 DevKit (ESP32-WROOM-32)  |  Arduino IDE, pacote "esp32" 3.x
+ * Placa: ESP32 DevKit (ESP32-WROOM-32)  |  Arduino IDE, pacote "esp32" 3.x ou mais novo (compilado na 4.0.0)
  *
  * >>> Para mudar o número de motores, edite só NUM_MOTORS abaixo. <<<
  * O plugin pergunta ao ESP32 quantos motores ele tem e se ajusta sozinho

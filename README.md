@@ -107,7 +107,7 @@ Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**:
 ## Como usar
 
 ### 1. Gravar o ESP32
-1. Instale a Arduino IDE e o pacote de placas **esp32** (versão 3.x).
+1. Instale a Arduino IDE e o pacote de placas **esp32** (versão 3.x ou mais nova; testado na 4.0.0).
 2. Abra `firmware/Esp32Motion/Esp32Motion.ino`.
 3. Placa: **ESP32 Dev Module**. Grave.
 

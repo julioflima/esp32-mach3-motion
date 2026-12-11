@@ -126,14 +126,24 @@ enum Seq { SEQ_IDLE, SEQ_WAIT_IDLE, SEQ_DWELL };
 static Seq    g_seq = SEQ_IDLE;
 static DWORD  g_dwellStart, g_dwellMs;
 
-// Jog (perfil trapezoidal gerado no PC)
+// Jog independente por motor (perfil trapezoidal gerado no PC).
+// Cada seta do Mach3 liga o seu motor; soltar a seta desacelera só aquele motor.
+// Ex.: seta para cima + seta para a direita -> Y e X andam juntos.
 struct Jog {
     bool   active = false, stopping = false;
-    int    motor = -1;           // 0..g_n-1
     int    machAxis = -1;
     int    sign = 1;
+    int    pendingSign = 0;      // inversão pedida durante o movimento: para e volta
+    double vmaxReq = 0;          // velocidade pedida para depois da inversão
     double vmax = 0, acc = 0, v = 0, frac = 0;
-} g_jog;
+};
+static Jog g_jogs[EP_MAX_AXES];
+
+static bool AnyJog()
+{
+    for (int m = 0; m < EP_MAX_AXES; m++) if (g_jogs[m].active) return true;
+    return false;
+}
 
 static void SetMachError(const char *msg)
 {
@@ -188,8 +198,10 @@ static void ResetMotionState()
     g_inMotion = 0;
     g_waitGcodeIdle = 0;
     for (int m = 0; m < EP_MAX_AXES; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
-    if (g_jog.active && g_jog.machAxis >= 0) Engine->Axis[g_jog.machAxis].Jogging = false;
-    g_jog = Jog();
+    for (int m = 0; m < EP_MAX_AXES; m++) {
+        if (g_jogs[m].active && g_jogs[m].machAxis >= 0) Engine->Axis[g_jogs[m].machAxis].Jogging = false;
+        g_jogs[m] = Jog();
+    }
     Engine->Jogging = false;
     MainPlanner->Jogging = false;
     Engine->Homing = false;
@@ -225,7 +237,7 @@ static void TryOpenLink()
 // ---------------------------------------------------------------------------------
 static void PumpGcode()
 {
-    if (g_jog.active) return;
+    if (AnyJog()) return;
 
     if (Engine->TrajHead != Engine->TrajIndex) {
         while (Engine->TrajHead != Engine->TrajIndex) {
@@ -261,31 +273,54 @@ static void PumpGcode()
 // ---------------------------------------------------------------------------------
 static void PumpJog()
 {
-    if (!g_jog.active) return;
+    if (!AnyJog() && !Engine->Jogging) return;
 
     while ((int)g_link.Queued() + g_link.DeviceBuffered() < JOG_AHEAD) {
-        if (g_jog.stopping) {
-            g_jog.v -= g_jog.acc * SLICE_S;
-            if (g_jog.v <= 0) { g_jog.v = 0; break; }
-        } else if (g_jog.v < g_jog.vmax) {
-            g_jog.v += g_jog.acc * SLICE_S;
-            if (g_jog.v > g_jog.vmax) g_jog.v = g_jog.vmax;
-        }
-        g_jog.frac += g_jog.v * SLICE_S;
-        int n = (int)g_jog.frac;
-        g_jog.frac -= n;
         Slice sl = {};
-        sl.d[g_jog.motor] = (int16_t)(n * g_jog.sign);
+        bool moving = false;
+        for (int m = 0; m < g_n; m++) {
+            Jog &j = g_jogs[m];
+            if (!j.active) continue;
+            if (j.stopping) {
+                j.v -= j.acc * SLICE_S;
+                if (j.v <= 0) {
+                    j.v = 0;
+                    if (j.pendingSign) {            // inversão: chegou a zero, volta no outro sentido
+                        j.sign = j.pendingSign;
+                        j.vmax = j.vmaxReq;
+                        j.pendingSign = 0;
+                        j.stopping = false;
+                    }
+                }
+            } else if (j.v < j.vmax) {
+                j.v += j.acc * SLICE_S;
+                if (j.v > j.vmax) j.v = j.vmax;
+            }
+            j.frac += j.v * SLICE_S;
+            int n = (int)j.frac;
+            j.frac -= n;
+            sl.d[m] = (int16_t)(n * j.sign);
+            if (j.v > 0) moving = true;
+        }
+        if (!moving) break;                         // todos parados: nada a enviar
         g_link.QueueSlice(sl);
     }
 
-    if (g_jog.stopping && g_jog.v <= 0 && DeviceIdle()) {
-        Engine->Axis[g_jog.machAxis].Jogging = false;
+    // motores que já desaceleraram até zero saem do jog
+    for (int m = 0; m < g_n; m++) {
+        Jog &j = g_jogs[m];
+        if (j.active && j.stopping && j.v <= 0 && !j.pendingSign) {
+            Engine->Axis[j.machAxis].Jogging = false;
+            j = Jog();
+        }
+    }
+
+    // último motor parou e o ESP32 terminou os passos -> fim do jog para o Mach3
+    if (!AnyJog() && DeviceIdle()) {
         Engine->Jogging = false;
         MainPlanner->Jogging = false;
         MainPlanner->ExternalStill = true;
         Engine->Sync = true;
-        g_jog = Jog();
         g_inMotion = 0;
     }
 }
@@ -457,24 +492,45 @@ __declspec(dllexport) void Reset()
 __declspec(dllexport) void JogOn(short axis, short dir, double speed)
 {
     if (Engine->OffLine || Engine->EStop) return;
-    if (Engine->TrajHead != Engine->TrajIndex || g_waitGcodeIdle || g_inMotion) return;
-    if (Engine->Jogging || g_jog.active || g_seq != SEQ_IDLE) return;
+    // não mistura jog com G-code em execução
+    if (Engine->TrajHead != Engine->TrajIndex || g_waitGcodeIdle) return;
+    if (g_inMotion && !Engine->Jogging) return;
+    if (g_seq != SEQ_IDLE) return;
     int motor = MotorOfMachAxis(axis);
     if (motor < 0) return;              // eixo não ligado ao ESP32
 
     double feed = MainPlanner->Velocities[axis];          // unidades/s
     if (speed != 0) feed = speed;
     else if (!(MachView->m_ShiftState && *MachView->m_ShiftState)) feed = feed * _setup->JogPercent / 100.0;
+    double vmax = feed * MainPlanner->StepsPerAxis[axis];
+    double acc  = MainPlanner->Acceleration[axis] * MainPlanner->StepsPerAxis[axis];
+    if (vmax > MAX_PULSE_HZ) vmax = MAX_PULSE_HZ;
+    if (vmax < 0) vmax = -vmax;
+    if (acc <= 0) acc = vmax * 4;
+    int sign = (dir == 0) ? 1 : -1;
 
-    g_jog = Jog();
-    g_jog.active   = true;
-    g_jog.motor    = motor;
-    g_jog.machAxis = axis;
-    g_jog.sign     = (dir == 0) ? 1 : -1;
-    g_jog.vmax     = feed * MainPlanner->StepsPerAxis[axis];
-    g_jog.acc      = MainPlanner->Acceleration[axis] * MainPlanner->StepsPerAxis[axis];
-    if (g_jog.vmax > MAX_PULSE_HZ) g_jog.vmax = MAX_PULSE_HZ;
-    if (g_jog.acc <= 0) g_jog.acc = g_jog.vmax * 4;
+    Jog &j = g_jogs[motor];
+    if (j.active && j.v > 0 && j.sign != sign) {
+        // ainda andando no sentido oposto: desacelera, para e inverte
+        j.stopping = true;
+        j.pendingSign = sign;
+        j.vmaxReq = vmax;
+        j.acc = acc;
+    } else if (j.active) {
+        // já ativo no mesmo sentido (ou parado): segue/retoma
+        j.stopping = false;
+        j.pendingSign = 0;
+        j.sign = sign;
+        j.vmax = vmax;
+        j.acc = acc;
+    } else {
+        j = Jog();
+        j.active   = true;
+        j.machAxis = axis;
+        j.sign     = sign;
+        j.vmax     = vmax;
+        j.acc      = acc;
+    }
 
     MainPlanner->ExternalStill = false;
     MainPlanner->Jogging = true;
@@ -483,12 +539,18 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
     g_inMotion = 1;
 }
 
+// Solta a seta: só o motor desse eixo desacelera. Eixo inválido -> para todos.
 __declspec(dllexport) void JogOff(short axis)
 {
-    (void)axis;
-    if (!g_jog.active) return;
-    g_jog.stopping = true;
-    Engine->Axis[g_jog.machAxis].Dec = true;
+    int motor = (axis >= 0 && axis < 6) ? MotorOfMachAxis(axis) : -1;
+    for (int m = 0; m < g_n; m++) {
+        if (motor >= 0 && m != motor) continue;
+        Jog &j = g_jogs[m];
+        if (!j.active) continue;
+        j.stopping = true;
+        j.pendingSign = 0;
+        Engine->Axis[j.machAxis].Dec = true;
+    }
 }
 
 // Zera contadores dos eixos marcados em flags (bit0 = X ...)

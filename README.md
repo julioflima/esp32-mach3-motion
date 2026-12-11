@@ -28,12 +28,21 @@ O `RnRMotion.dll` faz exatamente isso, mas com um protocolo USB fechado, que só
 ```
 
 1. **Mach3** interpreta o G-code e, no modo de movimento externo `EX_VMS`, divide o caminho em **fatias de 4 ms**, dizendo quantos passos cada eixo deve dar em cada fatia (já com aceleração, desaceleração e velocidade do *Motor Tuning*).
-2. O **plugin** (`Esp32Motion.dll`) lê essas fatias, arredonda para passos inteiros (guardando a fração para não perder precisão) e manda ao ESP32 em pacotes com CRC. Ele também faz o **jog** (perfil trapezoidal) e a referência dos eixos.
+2. O **plugin** (`Esp32Motion.dll`) lê essas fatias, arredonda para passos inteiros (guardando a fração para não perder precisão) e manda ao ESP32 em pacotes com CRC. Ele também faz o **jog** e a referência dos eixos.
 3. O **ESP32** guarda as fatias num buffer e, numa interrupção de 100 kHz, distribui os passos de cada fatia de forma uniforme (algoritmo DDA/Bresenham), gerando pulsos limpos de STEP/DIR.
 4. O ESP32 devolve a **posição real** e o espaço livre no buffer; o plugin usa isso para controle de fluxo e para atualizar os **DROs** do Mach3.
 
 ### Por que fatias de tempo?
 É o mesmo modelo que o Mach3 usava na porta paralela, só que "empacotado": toda a matemática de trajetória continua no Mach3 (que já faz isso muito bem), e o ESP32 só precisa ser pontual. Isso deixa o firmware pequeno, previsível e fácil de auditar.
+
+### Jog com vários eixos ao mesmo tempo
+O Mach3 avisa o plugin de cada seta separadamente (`JogOn` ao apertar, `JogOff` ao soltar). O plugin trata **cada motor de forma independente**:
+- seta para cima → liga o motor do Y; com ela apertada, seta para a direita → liga também o X (movimento na diagonal);
+- soltar uma seta desacelera **só** aquele motor; o outro continua;
+- inverter o sentido com o motor andando faz ele desacelerar até parar e voltar no outro sentido;
+- cada motor tem sua própria rampa (velocidade e aceleração do *Motor Tuning*, % de jog e Shift = velocidade máxima).
+
+As chamadas do Mach3 chegam uma de cada vez, mas como cada motor só "liga" ou "desliga" o seu próprio perfil, o resultado é o movimento simultâneo.
 
 ### Segurança
 - **E-stop** no Mach3 → o plugin manda parar na hora e o ESP32 limpa o buffer.

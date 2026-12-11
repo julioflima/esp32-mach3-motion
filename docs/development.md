@@ -72,7 +72,7 @@ So a user knows: same `0.MINOR` = the DLL they already have still fits; a new `0
 ### Steps
 
 1. Update `CHANGELOG.md`.
-2. Set `VERSION` (e.g. `0.7.0`) and `PLUGIN_NAME` in `plugin/Esp32Motion.cpp` and `FW_VERSION` in the sketch.
+2. Set `VERSION` and `FW_VERSION` in the sketch. Only when the DLL changes (new MINOR), also set `PLUGIN_NAME` in `plugin/Esp32Motion.cpp`; from 0.8 on it carries only `0.MINOR` (e.g. `ESP32-Motion-v0.8`), so a PATCH release does not touch the DLL.
 3. Push to `main`: the CI publishes `v0.7.0` with `Esp32Motion.dll`, `Esp32Motion-firmware-full.bin` and `Esp32Motion-firmware-app.bin`.
 
 ## Project standard

@@ -12,6 +12,7 @@
 | `ESP32: board B2C3 is paired with Mach3 X - pair it with this Mach3 on its page or by USB` | that board belongs to another Mach3 | pair it with this Mach3 if it should be yours |
 | `ESP32: board B2C3 not found on Wi-Fi - is it on and on the same network?` | the paired board did not answer | power, Wi-Fi signal, same router; or delete `PairedEsp=` |
 | `ESP32: found on Wi-Fi, but busy or paired with another Mach3 - pair it on its page or by USB` | no board is free for this Mach3 | pair a board with this Mach3 |
+| `ESP32: pairing changed on the board - machine stopped (E-stop)` | the board was unpaired or paired with another Mach3 while this one drove it | pair it back (page + BOOT, or USB), then RESET |
 | `ESP32: no communication - check the USB cable or the Wi-Fi signal` | no status for 300 ms (USB) / 800 ms (Wi-Fi) | cable, USB port, hub; the plugin searches again by itself after 2 s |
 | `ESP32: motion packet not acknowledged - E-stop` | a MOVE without answer for 150 ms | USB link unreliable: other cable or port, no hub, ferrite, keep it away from motor cables |
 | `ESP32: motion packet lost - press RESET` | the ESP32 saw a sequence gap | same as above |

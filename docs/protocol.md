@@ -88,7 +88,9 @@ Over Wi-Fi the same frames travel over a TCP stream (port 5150, one client). The
 ## Identity and pairing (>= 0.8.0)
 
 - `HELLO` may carry the Mach3 ID: `u8 idLen` + chars (`[A-Za-z0-9-_]`, up to 24). The ESP32 answers `HELLO` with `STATUS_REPLY`, `IO_STATUS` and `INFO` (0x84: board ID, machine name, paired Mach3 ID, each as `u8 len` + chars).
-- `PAIR` (0x0C, `u8 idLen` + chars, `idLen` 0 = unpair) is accepted **only over USB** and only while the motors are stopped; the ESP32 stores it in flash and answers with `INFO`. The board page can also pair, confirmed by the BOOT button.
+- `PAIR` (0x0C, `u8 idLen` + chars, `idLen` 0 = unpair) is accepted **only over USB**, also while the machine runs; the ESP32 stores it in flash and answers with `INFO`. The board page can also pair (`POST /api/pair`, confirmed by the BOOT button). If the Mach3 driving the machine loses the pairing, the ESP32 enters E-stop with `EPIO_PAIR_CHANGED` (0x20) in `IO_STATUS`.
+- `HELLO` may also carry the Mach3 name and profile after the ID (each `u8 len` + chars); the discovery query may carry `<Mach3 ID> <name> <profile>` so the boards list a Mach3 before it connects.
+- HTTP API on port 80 (CORS open, used by the page of any board): `GET /api/state`, `POST /api/pair` (`id`, empty = unpair), `POST /api/name`, `POST /api/wifi` (`ssid`, `pass`), `POST /api/forget`, `POST /api/done`.
 - Over Wi-Fi a paired ESP32 refuses a `HELLO` whose ID is not the paired one: it answers with `STATUS_REPLY` + `IO_STATUS` with `EPIO_DENIED` (0x10) + `INFO`, and that client never becomes the active link.
 
 ## Compatibility

@@ -75,7 +75,7 @@ The ESP32 can also talk to Mach3 **over Wi-Fi**, as a second link next to USB: t
 | Stops if the link is lost | after 150 ms | after 400 ms |
 | Feed Hold / Stop reaction | ~80 ms | ~250 ms |
 
-**Several machines on the same network?** Each Mach3 and each ESP32 has an ID. Pair them once, on the board page (then press BOOT on the board) or by connecting that Mach3 by USB; from then on each Mach3 talks only to its own machine, even after power off. Every board page lists all the machines on the network.
+**Several machines on the same network?** Each ESP32 has a name like `ESP32-Motion-B2C3` and each Mach3 an ID like `OFICINA-7A31`. Pair them once, on the board page (**Machines** tab, then press BOOT on the board) or by connecting that Mach3 by USB; from then on each Mach3 talks only to its own machine, even after power off. Every board page shows all the machines on the network and can pair any of them.
 
 Only one link drives the machine at a time; the other can take over only while the motors are stopped. Full guide: **[docs/wifi.md](docs/wifi.md)**.
 

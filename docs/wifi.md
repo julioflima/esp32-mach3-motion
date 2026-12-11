@@ -48,25 +48,43 @@ Press **RESET** in Mach3. The status line shows `ESP32: connected on TCP:192.168
 
 ## 3. Several machines on one network: pairing
 
-Every **Mach3** has an ID, created the first time the plugin runs (computer name + 4 hex digits, e.g. `OFICINA-7A31`, key `MachId` in the `.ini`), and a name shown on the board pages (`MachName`, the computer name by default) together with its Mach3 profile (e.g. `Mach3Mill`). Every **ESP32** has a board ID from its factory MAC (e.g. `B2C3`), shown on its page and in its setup network name. A board can be **paired** with one Mach3; the pairing is kept in the ESP32 flash after power off.
+Every **ESP32** has a board name from its factory MAC: **`ESP32-Motion-B2C3`** (also the name of its setup network). Every **Mach3** gets the same kind of ID the first time the plugin runs: computer name + the end of the PC's network MAC, e.g. **`OFICINA-7A31`** (`.ini` key `MachId`), plus a display name (`MachName`, the computer name) and its Mach3 profile (e.g. `Mach3Mill`).
+
+A board is **paired** with one Mach3. The pairing is kept in the ESP32 flash after power off.
 
 | Situation | What the plugin does over Wi-Fi |
 |---|---|
 | This Mach3 is paired with a board (`PairedEsp=B2C3`) | connects only to that board, wherever its IP is |
 | Not paired, exactly one board is free and not paired with another Mach3 | connects to it by itself |
-| Not paired, several free boards | connects to none; the status line lists them (`ESP32: several free on Wi-Fi [B2C3 router, A41E esp32-motion]`) |
+| Not paired, several free boards | connects to none; the status line lists them |
 | The board is paired with another Mach3 | the board refuses; the status line says which Mach3 owns it |
 | `Port=WIFI:B2C3` | only that board |
 
-**How to pair** (two ways, either one):
-1. **On the board page**: the list *Mach3 on this network* shows every Mach3 that searched for a board or connected to it, with its name, profile and ID, before any pairing. Tap **Pair with ...**, then press the **BOOT** button on the ESP32 within 30 s. The BOOT press proves you are at the machine.
-2. **By USB**: connect that Mach3 to the ESP32 with the USB cable once. The plugin pairs the board with itself (turn this off with `PairOnUsb=0`).
+### The page: two tabs
 
-**How to unpair**: **Unpair** on the board page (+ BOOT within 30 s), pairing it with another Mach3 (page or USB), or holding BOOT for 3 s while powering on (this also forgets the Wi-Fi network and the machine name). On the PC side, delete the `PairedEsp=` line in the `.ini`.
+Every board serves the same page. Open any of them (`http://router.local`, `http://esp32-motion.local`, ...): the view of the workshop is the same.
 
-USB always works, paired or not: the cable already shows which PC drives which machine.
+- **Wi-Fi** - network, signal and address, and the fields to change or forget the network. It is the first tab while the board has no network; once connected, the page opens on **Machines**.
+- **Machines** - every ESP32 Motion board on the network: `ESP32-Motion-XXXX`, machine name, paired Mach3 and state (**Stopped**, **Running**, **E-stop**). The board you opened is marked **you are here**. Tap a board to open it:
+  - **Pairing** - a menu with every Mach3 seen on the network (also those only searching for a board), then **Pair**; **Unpair** below it. The page sends the request straight to that board, and you confirm by pressing the **BOOT** button **of that board** within 30 s (proof that you are at the machine).
+  - **Machine name** - e.g. `router`: the board's address becomes `http://router.local`.
 
-**Each board has its own page**, and every page lists all the ESP32 Motion boards on the network (name, board ID, free/busy, paired Mach3) with a link to each one. Give each machine a name on its page (*Machine name*, e.g. `router`, `plasma`): its address becomes `http://router.local`. Boards left with the default name share `esp32-motion.local`: the first one keeps it, the next ones are renamed `esp32-motion-2.local` and so on by the network name service; the list on any page leads to all of them.
+### First setup: Wi-Fi, then pairing
+
+1. Join `ESP32-Motion-XXXX` with the phone, open http://192.168.4.1, enter your Wi-Fi and press **Connect**.
+2. The board joins your network while the phone stays connected to it, and shows **Connected to ... - now at http://esp32-motion.local**.
+3. **Pair with a Mach3**: open Mach3 on the PC that will drive the machine; it appears in the menu in a few seconds. Choose it, press Pair, press BOOT. Or **Skip for now**.
+
+### Rules
+
+- **Pairing can change while the machine runs.** If the Mach3 that is driving the machine is no longer the paired one (unpaired, or the board paired with another Mach3), **the machine stops at once (E-stop)** and Mach3 shows `ESP32: pairing changed on the board - machine stopped (E-stop)`.
+- **By USB**: connecting a Mach3 by the USB cable pairs the board with it (turn this off with `PairOnUsb=0`). USB always works, paired or not: the cable already shows which PC drives which machine.
+- **Unpair**: on the page (+ BOOT), by pairing with another Mach3, or by holding BOOT for 3 s while powering on (this also forgets the Wi-Fi network and the machine name). On the PC side, delete `PairedEsp=` in the `.ini`.
+- Wi-Fi changes are accepted only while the machine is stopped.
+
+### Names on the network
+
+Give each machine a name: its address becomes `http://<name>.local`. Boards left with the default name share `esp32-motion.local`: the first one keeps it, the next ones are renamed `esp32-motion-2.local` and so on by the network name service. The Machines tab of any board leads to all of them.
 
 ## 4. Safety over Wi-Fi
 

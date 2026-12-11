@@ -3,11 +3,15 @@
 Always use the DLL and the firmware **from the same version**.
 
 ## v0.8.0 - 2026-12-11
-- **Pairing between Mach3 and ESP32**, for several machines on one network. Each Mach3 gets an ID (`MachId`) and a name (`MachName`, the computer name), each board has an ID from its MAC. Pair on the board page (confirmed by pressing BOOT within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
+**New DLL: install the DLL and flash the firmware of this version.**
+- **Pairing between Mach3 and ESP32**, for several machines on one network. Boards are named `ESP32-Motion-XXXX` (end of the board MAC); each Mach3 gets an ID `<PC name>-XXXX` (end of the PC MAC, `MachId`) and a display name (`MachName`). Pair on the board page (confirmed with the BOOT button of that board within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
+- Pairing can change while the machine runs; if the Mach3 driving it loses the pairing, the machine stops (E-stop, new message).
 - Wi-Fi selection: the paired board; else the only free unpaired board; several candidates -> no automatic connection and a message listing them; `Port=WIFI:<board id>` picks one.
-- **Board page**: board ID, paired Mach3, list of the Mach3 on the network with their name, profile and ID, also those only searching (with Pair buttons), list of all ESP32 Motion boards on the network with links, **machine name** setting (`http://<name>.local`).
-- Protocol: `HELLO` carries the Mach3 ID, new `PAIR` (USB only) and `INFO` frames, `EPIO_DENIED` flag, longer discovery reply. USB works as before with older plugins; over Wi-Fi a paired board needs plugin 0.8.0.
-- BOOT 3 s at power on now also clears the pairing and the machine name.
+- **New board page with two tabs**: *Wi-Fi* (first while the board has no network) and *Machines* (every board on the network; open one to pair, unpair or rename it, also another board). First setup: Wi-Fi -> pair with a Mach3 -> done, with the phone kept connected. The page is built into the firmware (`web_page.h`).
+- Machine name setting (`http://<name>.local`), changeable without restart.
+- Protocol: `HELLO` carries the Mach3 ID, name and profile; new `PAIR` (USB only) and `INFO` frames; `EPIO_DENIED` and `EPIO_PAIR_CHANGED` flags; longer discovery reply; HTTP API `/api/state`, `/api/pair`, `/api/name`, `/api/wifi`.
+- BOOT 3 s at power on also clears the pairing and the machine name.
+- `PLUGIN_NAME` now carries only `0.MINOR` (`ESP32-Motion-v0.8`).
 
 ## v0.7.3 - 2026-12-11
 - **Fix: ESP32 restarting in a loop with Wi-Fi (0.7.0-0.7.2).** The 200 kHz pulse interrupt shared CPU core 0 with Wi-Fi and tripped the interrupt watchdog. The pulse interrupt now runs on core 1; Wi-Fi keeps core 0.

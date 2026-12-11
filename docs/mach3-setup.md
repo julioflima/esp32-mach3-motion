@@ -30,7 +30,7 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 | `SliceMs` * | `4` | Mach3 time slice: `1`, `2` or `4` ms. Shorter = finer path, more USB traffic |
 | `BufferMs` | `80` | motion kept ahead of the machine during G-code (= Feed Hold / Stop delay) |
 | `JogBufferMs` | `40` | the same while jogging (coasting after a key is released) |
-| `MachId` | created once | ID of this Mach3 for pairing (computer name + 4 hex digits) |
+| `MachId` | created once | ID of this Mach3 for pairing: computer name + end of the PC MAC, e.g. `OFICINA-7A31` |
 | `MachName` | computer name | name of this Mach3 shown on the board pages (one word) |
 | `PairedEsp` | - | board ID of the paired ESP32, filled in automatically |
 | `PairOnUsb` | `1` | `1` = connecting an ESP32 by USB pairs it with this Mach3 |

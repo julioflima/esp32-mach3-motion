@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="1300" viewBox="0 0 820 1300">
+<rect width="820" height="1300" rx="20" fill="#0d1117"/>
+<text x="410.0" y="44" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#ffffff" text-anchor="middle">How a move travels from G-code to the motor</text>
+<text x="410.0" y="70" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#94a3b8" text-anchor="middle">Follow the numbers 1 to 6</text>
+<rect x="20" y="110" width="780" height="430" rx="18" fill="#3b82f6" fill-opacity="0.12" stroke="#3b82f6" stroke-width="2"/>
+<rect x="40" y="96" width="136" height="28" rx="14" fill="#3b82f6"/>
+<text x="54" y="115" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="start">PC - Windows</text>
+<rect x="60" y="135" width="560" height="95" rx="12" fill="#111827" stroke="#3b82f6" stroke-width="2.5"/>
+<circle cx="60" cy="163" r="20" fill="#3b82f6" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="169" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">1</text>
+<text x="94" y="169" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Your G-code</text>
+<text x="94" y="197" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">G1 X10 Y5 F600</text>
+<text x="94" y="219" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">= go to X10 Y5 at 600 mm/min</text>
+<line x1="340" y1="230" x2="340" y2="258" stroke="#f59e0b" stroke-width="4"/>
+<polygon points="331,256 349,256 340,270" fill="#f59e0b"/>
+<rect x="60" y="268" width="560" height="115" rx="12" fill="#111827" stroke="#3b82f6" stroke-width="2.5"/>
+<circle cx="60" cy="296" r="20" fill="#3b82f6" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="302" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">2</text>
+<text x="94" y="302" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Mach3 plans the path</text>
+<text x="94" y="330" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">Speeds up, cruises, slows down, then cuts the</text>
+<text x="94" y="352" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">move into small 4 ms slices:</text>
+<text x="94" y="374" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">slice 1: X +12 steps, Y +6 steps  |  slice 2: ...</text>
+<line x1="340" y1="383" x2="340" y2="402" stroke="#f59e0b" stroke-width="4"/>
+<polygon points="331,400 349,400 340,414" fill="#f59e0b"/>
+<rect x="60" y="412" width="560" height="105" rx="12" fill="#111827" stroke="#8b5cf6" stroke-width="2.5"/>
+<circle cx="60" cy="440" r="20" fill="#8b5cf6" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="446" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">3</text>
+<text x="94" y="446" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Esp32Motion.dll (this plugin)</text>
+<text x="94" y="474" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">Packs the slices into numbered packets with a</text>
+<text x="94" y="496" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">CRC check. Stays about 80 ms ahead of the machine.</text>
+<line x1="340" y1="517" x2="340" y2="600" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
+<line x1="340" y1="517" x2="340" y2="600" stroke="#f59e0b" stroke-width="3" stroke-dasharray="8 6"/>
+<polygon points="331,598 349,598 340,612" fill="#f59e0b"/>
+<text x="362" y="553" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="start">USB cable, 921600 baud</text>
+<text x="362" y="575" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#cbd5e1" text-anchor="start">ESP32 confirms every packet (ack)</text>
+<rect x="20" y="630" width="780" height="460" rx="18" fill="#14b8a6" fill-opacity="0.12" stroke="#14b8a6" stroke-width="2"/>
+<rect x="40" y="616" width="73" height="28" rx="14" fill="#14b8a6"/>
+<text x="54" y="635" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="start">ESP32</text>
+<rect x="60" y="655" width="560" height="100" rx="12" fill="#111827" stroke="#14b8a6" stroke-width="2.5"/>
+<circle cx="60" cy="683" r="20" fill="#14b8a6" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="689" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">4</text>
+<text x="94" y="689" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Core 1 receives</text>
+<text x="94" y="717" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">Checks the CRC and the packet order, then puts</text>
+<text x="94" y="739" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">the slices in a queue (up to 1024 slices).</text>
+<line x1="340" y1="755" x2="340" y2="775" stroke="#f59e0b" stroke-width="4"/>
+<polygon points="331,773 349,773 340,787" fill="#f59e0b"/>
+<rect x="60" y="785" width="560" height="180" rx="12" fill="#111827" stroke="#14b8a6" stroke-width="2.5"/>
+<circle cx="60" cy="813" r="20" fill="#14b8a6" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="819" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">5</text>
+<text x="94" y="819" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Core 0 makes the pulses</text>
+<text x="94" y="847" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">200,000 times per second it spreads each slice's</text>
+<text x="94" y="869" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">steps evenly in time:</text>
+<text x="104" y="899" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#5eead4" text-anchor="end">STEP</text>
+<path d="M110,895 H124 V877 H130 V895 H162 V877 H168 V895 H200 V877 H206 V895 H238 V877 H244 V895 H276 V877 H282 V895 H314 V877 H320 V895 H352 V877 H358 V895 H390 V877 H396 V895 H428 V877 H434 V895 H466 V877 H472 V895 H504 V877 H510 V895 H542 V877 H548 V895 H566" fill="none" stroke="#5eead4" stroke-width="2.5"/>
+<text x="104" y="935" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#fcd34d" text-anchor="end">DIR</text>
+<path d="M110,931 H116 V913 H566" fill="none" stroke="#fcd34d" stroke-width="2.5"/>
+<text x="124" y="947" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#94a3b8" text-anchor="start">high = forward, low = backward</text>
+<rect x="60" y="990" width="560" height="80" rx="12" fill="#450a0a" stroke="#ef4444" stroke-width="2.5"/>
+<circle cx="60" cy="1018" r="20" fill="#ef4444" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="1025" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#ffffff" text-anchor="middle">!</text>
+<text x="94" y="1024" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Safety lives here too</text>
+<text x="94" y="1050" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#fecaca" text-anchor="start">Limit, E-stop or lost link: pulses stop in microseconds.</text>
+<rect x="20" y="1125" width="780" height="150" rx="18" fill="#22c55e" fill-opacity="0.12" stroke="#22c55e" stroke-width="2"/>
+<rect x="40" y="1111" width="91" height="28" rx="14" fill="#22c55e"/>
+<text x="54" y="1130" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="start">Machine</text>
+<line x1="340" y1="965" x2="340" y2="980" stroke="#14b8a6" stroke-width="4"/>
+<polygon points="331,978 349,978 340,992" fill="#14b8a6"/>
+<line x1="340" y1="1070" x2="340" y2="1140" stroke="#f59e0b" stroke-width="4"/>
+<polygon points="331,1138 349,1138 340,1152" fill="#f59e0b"/>
+<rect x="60" y="1152" width="560" height="100" rx="12" fill="#111827" stroke="#22c55e" stroke-width="2.5"/>
+<circle cx="60" cy="1180" r="20" fill="#22c55e" stroke="#0d1117" stroke-width="3"/>
+<text x="60" y="1186" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">6</text>
+<text x="94" y="1186" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Drivers move the motors</text>
+<text x="94" y="1214" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">Each STEP pulse = one (micro)step of the motor.</text>
+<text x="94" y="1236" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">DIR chooses the direction.</text>
+<path d="M620,700 H710 V300 H632" fill="none" stroke="#22c55e" stroke-width="4" stroke-dasharray="10 6"/>
+<polygon points="634,291 634,309 620,300" fill="#22c55e"/>
+<text x="760" y="335" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#86efac" text-anchor="middle">Back to</text>
+<text x="760" y="355" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#86efac" text-anchor="middle">Mach3</text>
+<text x="760" y="375" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#86efac" text-anchor="middle">every</text>
+<text x="760" y="395" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#86efac" text-anchor="middle">20 ms:</text>
+<text x="760" y="415" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#ffffff" text-anchor="middle"></text>
+<text x="760" y="435" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="middle">position</text>
+<text x="760" y="455" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="middle">inputs</text>
+<text x="760" y="475" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="middle">MPG</text>
+<rect x="648" y="855" width="140" height="70" rx="10" fill="#111827" stroke="#f97316" stroke-width="2.5"/>
+<text x="718" y="882" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle">Switches</text>
+<text x="718" y="904" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#fdba74" text-anchor="middle">limits, home,</text>
+<text x="718" y="920" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#fdba74" text-anchor="middle">E-stop, probe</text>
+<line x1="648" y1="890" x2="634" y2="890" stroke="#f97316" stroke-width="4"/>
+<polygon points="636,881 636,899 622,890" fill="#f97316"/>
+</svg>

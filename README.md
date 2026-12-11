@@ -44,47 +44,16 @@ All versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releas
 
 ## How it works
 
-```mermaid
-flowchart TB
-  subgraph PC["PC - Windows"]
-    M3["Mach3<br/>trajectory planner<br/>EX_VMS: steps per 4 ms slice"]
-    DLL["Esp32Motion.dll<br/>pump thread every 2 ms<br/>I/O, homing, probing, jog"]
-    M3 -- "slices, signals, spindle" --> DLL
-    DLL -. "position, inputs, MPG" .-> M3
-  end
-  DLL <-->|"USB serial 921600<br/>CRC, ack, watchdog"| C1
-  subgraph ESP["ESP32"]
-    C1["Core 1<br/>USB parser, homing, MPG, outputs"]
-    BUF[("buffer<br/>1024 slices")]
-    C0["Core 0<br/>200 kHz pulse interrupt<br/>DDA + input filter + safety"]
-    C1 --> BUF --> C0
-  end
-  SW["Switches<br/>limits, home, E-stop, probe"] --> C0
-  C0 --> DRV["Stepper drivers<br/>STEP / DIR / ENABLE"]
-  C0 --> OUT["OUT1-OUT4<br/>spindle PWM"]
-  classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
-  classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
-  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
-  classDef buf fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
-  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
-  classDef inp fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
-  classDef pwr fill:#b91c1c,stroke:#fca5a5,stroke-width:2px,color:#ffffff
-  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
-  class M3 pc
-  class DLL dll
-  class C1,C0 esp
-  class BUF buf
-  class DRV,OUT out
-  class SW inp
-  style PC fill:#1e3a8a22,stroke:#3b82f6,stroke-width:2px
-  style ESP fill:#0f766e22,stroke:#14b8a6,stroke-width:2px
-  linkStyle default stroke:#f59e0b,stroke-width:2px
-```
+![How a move travels from G-code to the motor](docs/how-it-works.svg)
 
-1. **Mach3** plans the path and, in the external motion mode `EX_VMS`, hands out how many steps each axis must make in each time slice.
-2. **The plugin** turns the slices into whole steps (keeping the fraction), sends them in CRC-protected, numbered packets, and bridges inputs, outputs, spindle, MPG, homing and probing to Mach3.
-3. **The ESP32** queues the slices and, in a 200 kHz interrupt on its own CPU core, spreads the steps evenly (DDA) into clean STEP/DIR pulses. The same interrupt filters the inputs and stops the machine on E-stop or limit at once.
-4. The ESP32 reports the actual position, inputs and MPG count back; Mach3 DROs and signals follow.
+1. **Your G-code** says where to go and how fast.
+2. **Mach3** plans the path (speed up, cruise, slow down) and cuts it into 4 ms slices: how many steps each axis makes in each slice.
+3. **The plugin** (`Esp32Motion.dll`) packs the slices into numbered packets with a CRC check and sends them over USB, about 80 ms ahead of the machine.
+4. **ESP32 core 1** checks each packet, confirms it (ack) and puts the slices in a queue.
+5. **ESP32 core 0** runs 200,000 times per second and turns each slice into evenly spaced STEP pulses plus the DIR level. The same code reads the switches: limit, E-stop or a lost link stop the pulses in microseconds.
+6. **The drivers** move the motors one (micro)step per pulse.
+
+Every 20 ms the ESP32 sends the real position, the inputs and the MPG count back, so the Mach3 DROs and LEDs follow the machine. The full technical diagrams are in [docs/firmware.md](docs/firmware.md) and [docs/plugin.md](docs/plugin.md).
 
 ## ESP32 pin map
 

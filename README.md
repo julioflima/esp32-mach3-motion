@@ -1,4 +1,4 @@
-# ESP32 Motion for Mach3
+# ESP32 Motion for Mach3 - open-source Mach3 USB motion controller (ESP32 plugin + firmware)
 
 **An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - an alternative to the closed "Mach3 USB 4-axis" boards (plugin `RnRMotion.dll`).**
 
@@ -79,6 +79,26 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 | [Protocol](docs/protocol.md) | Serial frames, every message, flow control, compatibility |
 | [Development](docs/development.md) | Repository layout, builds, tests, CI, releases, project standard |
 | [Troubleshooting](docs/troubleshooting.md) | Messages, checklist for a misbehaving motor |
+
+## FAQ
+
+**Can an ESP32 replace a Mach3 USB motion card?**
+Yes. Flash the firmware to any ESP32 DevKit, copy `Esp32Motion.dll` to the Mach3 `PlugIns` folder and the ESP32 becomes a 4-axis USB motion controller with STEP/DIR outputs.
+
+**Is this an alternative to RnRMotion.dll / the "Mach3 USB 4-axis" boards?**
+It does the same job (USB motion control for Mach3, with inputs, outputs, spindle, MPG, homing and probing), but both the plugin and the firmware are open source. It is not compatible with `RnRMotion.dll`; use the plugin from this project.
+
+**Does it work without a parallel port?**
+Yes. Mach3 talks to the ESP32 over USB only, so it runs on laptops and modern PCs without an LPT port.
+
+**Which stepper drivers can I use?**
+Any driver with STEP/DIR inputs (TB6600, DM542, DM556, servo drivers in pulse mode, ...), through the 5 V buffer shown in [docs/hardware.md](docs/hardware.md).
+
+**What is the maximum step rate?**
+About 99 kHz per axis, on all axes at the same time.
+
+**Does it work with Mach4 or GRBL senders?**
+No. This project is a Mach3 plugin. Mach4 and GRBL use different interfaces.
 
 ## Status
 

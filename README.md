@@ -8,6 +8,10 @@ Mach3 plugin (Windows DLL) + ESP32 firmware, both open source, with the same fea
 
 [Mach3](https://www.machsupport.com/software/mach3/) is the Windows CNC control software from **ArtSoft / Newfangled Solutions**. It reads G-code, plans the tool path and drives the machine; on its own it only talks to a PC parallel port. Motion controller plugins such as this one let Mach3 drive the motors over USB instead.
 
+![Mach3 main screen (Program Run)](docs/mach3-screen.png)
+
+*Mach3 main screen (Program Run, profile Mach3Mill). Mach3 is software by ArtSoft / Newfangled Solutions.*
+
 - Official page and download: https://www.machsupport.com/software/mach3/
 - Install and configuration manual: https://www.machsupport.com/ftp/Docs/Mach3Mill_Install_Config.pdf
 - Mach3 is a commercial product (demo mode limited to 500 lines of G-code until licensed). This project is not affiliated with ArtSoft.

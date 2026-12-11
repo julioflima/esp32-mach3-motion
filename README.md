@@ -86,20 +86,29 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 
 ## Start here
 
-How to use it, in four steps:
+How to use it, in five steps:
 
+1. **Download** the project: **[esp32-mach3-motion-main.zip](https://github.com/julioflima/esp32-mach3-motion/archive/refs/heads/main.zip)** and unzip it (right click > *Extract All*). It has everything:
 
-1. **Flash the ESP32 with the Arduino IDE** (recommended):
+   | In the ZIP | What it is | Used in |
+   |---|---|---|
+   | `bin/Esp32Motion.dll` | the Mach3 plugin, already compiled | step 3 |
+   | `firmware/Esp32Motion/Esp32Motion.ino` | the ESP32 firmware for the Arduino IDE | step 2 |
+   | `bin/Esp32Motion-firmware-full.bin` | the same firmware, ready to flash without the Arduino IDE | step 2 (alternative) |
+
+   The files can also be downloaded one by one from [Downloads](#downloads). Older versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releases).
+
+2. **Flash the ESP32 with the Arduino IDE** (recommended):
    1. Install the [Arduino IDE](https://www.arduino.cc/en/software) (version 2).
    2. *File > Preferences > Additional boards manager URLs*: add `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.
    3. *Tools > Board > Boards Manager*: search **esp32** and install **esp32 by Espressif Systems** (3.x or newer).
-   4. Download this repository (*Code > Download ZIP*), unzip it and open `firmware/Esp32Motion/Esp32Motion.ino`.
+   4. *File > Open*: `firmware/Esp32Motion/Esp32Motion.ino` from the unzipped folder.
    5. *Tools > Board*: **ESP32 Dev Module**; *Tools > Port*: the ESP32 COM port. Press **Upload**.
 
    *Alternative without installing anything:* open https://espressif.github.io/esptool-js/ in Chrome or Edge, press *Connect*, and flash `Esp32Motion-firmware-full.bin` (from [Downloads](#downloads)) at address `0x0`.
-2. **Install the plugin** - copy `Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
-3. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on. For Wi-Fi, see [docs/wifi.md](docs/wifi.md).
-4. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).
+3. **Install the plugin** - copy `bin/Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
+4. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on. For Wi-Fi, see [docs/wifi.md](docs/wifi.md).
+5. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).
 
 ## Documentation
 

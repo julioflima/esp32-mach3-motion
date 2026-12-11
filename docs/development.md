@@ -10,10 +10,11 @@
 | `common/motion_core.h` | pulse generator, input filter, safety, latches (runs in the ESP32 interrupt and in the tests) |
 | `firmware/Esp32Motion/` | ESP32 sketch (+ copies of the two headers above; the build checks they match) |
 | `plugin/` | Mach3 plugin (C++, CMake, 32-bit DLL) |
+| `bin/` | compiled files of the latest main build: `Esp32Motion.dll`, firmware `.bin`, `VERSION.txt` (written by CI, do not edit) |
 | `tests/host_test.c` | automatic tests of the motion core and protocol, run on the PC |
 | `tools/esp32_test.py` | moves the motors without Mach3 and checks the final position |
 | `docs/` | this documentation and the pin map figure |
-| `.github/workflows/build.yml` | CI: standards, tests, DLL, firmware, releases |
+| `.github/workflows/build.yml` | CI: standards, tests, DLL, firmware, releases, `bin/` update |
 | `VERSION`, `CHANGELOG.md` | version of the next release and what changed |
 
 ## Building

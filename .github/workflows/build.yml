@@ -116,6 +116,34 @@ jobs:
             Or flash it from the Arduino IDE by opening `firmware/Esp32Motion/Esp32Motion.ino`.
           files: upload/*
 
+  binaries:
+    # Keeps the compiled files inside the repository (folder bin/), so the source ZIP
+    # already has the DLL and the firmware. The commit made here does not start a new build.
+    if: github.ref == 'refs/heads/main'
+    needs: [standards, tests, plugin, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Commit bin/ when it changed
+        run: |
+          mkdir -p bin
+          cp dist/Esp32Motion-dll/Esp32Motion.dll bin/
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin bin/Esp32Motion-firmware-full.bin
+          cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin bin/Esp32Motion-firmware-app.bin
+          cp VERSION bin/VERSION.txt
+          git add bin
+          if git diff --cached --quiet; then echo "bin/ unchanged"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "bin: compiled DLL and firmware for ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          exit 1
+
   versioned:
     # VERSION file -> fixed release vX.Y.Z (created once, never overwritten).
     # To publish a new version: change VERSION and CHANGELOG.md on main.

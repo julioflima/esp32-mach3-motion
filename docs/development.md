@@ -58,6 +58,19 @@ Every push runs:
 
 ## Releasing
 
+### Version numbers (rule)
+
+Versions are `0.MINOR.PATCH`:
+
+| What changed | New version | Example |
+|---|---|---|
+| **The DLL (plugin) changes in any way** | **next MINOR, PATCH back to 0** | `0.7.3` -> `0.8.0` |
+| Firmware only, docs, figures, CI (DLL untouched) | next PATCH | `0.7.2` -> `0.7.3` |
+
+So a user knows: same `0.MINOR` = the DLL they already have still fits; a new `0.MINOR` = install the new DLL **and** flash the firmware of the same version.
+
+### Steps
+
 1. Update `CHANGELOG.md`.
 2. Set `VERSION` (e.g. `0.7.0`) and `PLUGIN_NAME` in `plugin/Esp32Motion.cpp` and `FW_VERSION` in the sketch.
 3. Push to `main`: the CI publishes `v0.7.0` with `Esp32Motion.dll`, `Esp32Motion-firmware-full.bin` and `Esp32Motion-firmware-app.bin`.

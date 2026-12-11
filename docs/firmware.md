@@ -6,6 +6,8 @@ Source: `firmware/Esp32Motion/` (Arduino sketch). The motion core and the protoc
 
 ## Build and flash
 
+The web page of the ESP32 (Wi-Fi setup, status, pairing) is **inside the firmware**: its HTML is text in the sketch files (`.ino` and the `.h` files in the same folder), stored in flash. One **Upload** sends the firmware and the page together; there are no separate HTML files and no LittleFS/SPIFFS upload step.
+
 **Arduino IDE (recommended):**
 1. Install the [Arduino IDE](https://www.arduino.cc/en/software) 2.x.
 2. *File > Preferences > Additional boards manager URLs*: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.

@@ -107,7 +107,7 @@ How to use it, in five steps:
 
    *Alternative without installing anything:* open https://espressif.github.io/esptool-js/ in Chrome or Edge, press *Connect*, and flash `Esp32Motion-firmware-full.bin` (from [Downloads](#downloads)) at address `0x0`.
 3. **Install the plugin** - copy `bin/Esp32Motion.dll` to `C:\Mach3\PlugIns\`, start Mach3 and pick **ESP32-Motion** in the *Motion Control Hardware PlugIn sensed* window.
-4. **Connect** - the COM port is found automatically. Press **RESET** in Mach3: the ESP32 LED turns on. For Wi-Fi, see [docs/wifi.md](docs/wifi.md).
+4. **Connect by USB** - plug the ESP32 into the PC with a USB data cable. The plugin finds its COM port automatically (no port to choose). Press **RESET** in Mach3: the ESP32 LED turns on. Wi-Fi also works, as a second link: see [docs/wifi.md](docs/wifi.md).
 5. **Configure Mach3** - Motor Tuning as usual; inputs and outputs on *port 1, pins 1-4*; MPG on *port 1, pins 10/11*. See [docs/mach3-setup.md](docs/mach3-setup.md).
 
 ## Documentation

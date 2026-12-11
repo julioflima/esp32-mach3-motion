@@ -24,11 +24,11 @@ h1{font-size:19px;font-weight:600;margin:6px 0 2px}
 .item{background:#111827;border:1px solid #1f2937;border-radius:8px;padding:11px;margin:8px 0;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .id{font-weight:600}
 .tag{font-size:12px;border-radius:4px;padding:2px 7px;white-space:nowrap}
-.Stopped{background:#1f2937;color:#cbd5e1}.Running{background:#7c2d12;color:#fed7aa}.E-stop{background:#7f1d1d;color:#fecaca}.Offline{background:#1f2937;color:#64748b}
+.Stopped{background:#1f2937;color:#cbd5e1}.Running{background:#7c2d12;color:#fed7aa}.E-stop{background:#7f1d1d;color:#fecaca}.Offline,.Checking{background:#1f2937;color:#64748b}
 .here{background:#134e4a;color:#99f6e4;margin-left:6px}
 .ok{color:#86efac}.warn{color:#fcd34d}.bad{color:#fca5a5}
 .kv{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;margin:10px 0}
-.kv span:nth-child(odd){color:#94a3b8}
+.kv>span:nth-child(odd){color:#94a3b8}
 button,select,input{width:100%;padding:10px;margin:5px 0;font-size:15px;box-sizing:border-box;border-radius:6px}
 button{background:#14b8a6;color:#fff;border:0;cursor:pointer}
 button.gh{background:transparent;border:1px solid #334155;color:#cbd5e1}
@@ -57,7 +57,7 @@ function m3label(m){return (m.name||m.id)+(m.prof?' ('+m.prof+')':'');}
 function load(){
  api('','/api/state').then(function(s){S=s;
   if(!tab)tab=S.wifi.connected?'m':'w';
-  (S.peers||[]).forEach(function(p){getJ('http://'+p.ip+'/api/state',2500).then(function(ps){ps.ip=p.ip;PEERS[p.chip]=ps;draw();}).catch(function(){if(!PEERS[p.chip])PEERS[p.chip]={chip:p.chip,name:p.name,ip:p.ip,state:'Offline',paired:p.pair=='-'?'':p.pair,mach3:[],offline:1};});});
+  (S.peers||[]).forEach(function(p){if(!PEERS[p.chip])PEERS[p.chip]={chip:p.chip,name:p.name,ip:p.ip,state:'Checking',paired:p.pair=='-'?'':p.pair,mach3:[],offline:1};getJ('http://'+p.ip+'/api/state',2500).then(function(ps){ps.ip=p.ip;PEERS[p.chip]=ps;draw();}).catch(function(){var o=PEERS[p.chip];if(o&&o.offline){o.state='Offline';draw();}});});
   draw();}).catch(function(){});
 }
 function boards(){var a=[S];for(var k in PEERS)if(k!=S.chip)a.push(PEERS[k]);return a;}

@@ -112,7 +112,19 @@ flowchart LR
 
 For loads above 30 mA, let the optocoupler drive a ULN2003 channel or a logic-level MOSFET on the 24 V side. All outputs are switched off inside the pulse interrupt on any E-stop.
 
-### Spindle speed (0-10 V)
+### Spindle speed (0-10 V) - the AVI / ACM terminals
+
+On the BSMCE04U-PP the spindle speed comes out of two terminals: **AVI** (0-10 V) and **ACM** (its ground). The ESP32 cannot output 0-10 V, so it gives a PWM on **GPIO33** and a small converter module turns it into 0-10 V. The **converter output is your AVI** and the **converter ground is your ACM**:
+
+```mermaid
+flowchart LR
+  G33["ESP32 GPIO33<br/>PWM 3.3 V"] --> IN["converter<br/>PWM input"]
+  GND["ESP32 GND"] --> INGND["converter<br/>input ground"]
+  P24["+12..24 V"] --> PWR["converter<br/>power"]
+  OUT["converter output<br/>0-10 V = AVI"] --> VAVI["VFD analog input<br/>(AVI / VI / FIV)"]
+  OGND["converter output ground<br/>= ACM"] --> VACM["VFD analog common<br/>(ACM / GND / FC)"]
+```
+
 
 GPIO33 gives a 3.3 V PWM (default 1 kHz, `SpindlePwmHz`). Use a **PWM-to-0-10 V converter module** (the common ones accept 3.3-24 V PWM at 1-3 kHz and are powered from 12-24 V; prefer an isolated one). Converter output to the VFD **AVI**, converter ground to **ACM**. Set the VFD to take its frequency from the analog input; Mach3 scales the speed (see [Mach3 setup](mach3-setup.md#spindle)).
 

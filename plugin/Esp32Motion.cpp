@@ -31,12 +31,13 @@
 #include "Messages.h"
 #include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.6.0"
+#define PLUGIN_NAME   "ESP32-Motion-v0.7.0"
 // Timing (from Esp32Motion.ini, see LoadSettings):
 //   SliceMs      Mach3 time slice (ExTime): 1, 2 or 4 ms. Shorter = finer path, more USB traffic.
 //   BufferMs     motion kept ahead of the machine during G-code. A dedicated thread feeds the
 //                ESP32 every 2 ms, so this can be small: it is the delay of Feed Hold / Stop.
 //   JogBufferMs  the same while jogging (how long a motor keeps going after the key is released).
+//   WifiBufferMs / WifiJogBufferMs  the same two values over Wi-Fi (larger: Wi-Fi delay spikes).
 //   MaxStepRate  steps/s per axis reported to Mach3 (firmware at 200 kHz: up to ~99 kHz).
 static double   SLICE_S       = 0.004;
 static uint16_t g_sliceUs     = 4000;
@@ -73,8 +74,8 @@ static char               *ProfileName;
 // Settings (Esp32Motion.ini, in the Mach3 PlugIns folder)
 // ---------------------------------------------------------------------------------
 struct Settings {
-    char  port[32]  = "AUTO";                // "AUTO" = search all COM ports for the ESP32
-    char  lastPort[32] = "";                 // last port where the ESP32 was found
+    char  port[64]  = "AUTO";                // AUTO = USB first, then Wi-Fi | COM5 | WIFI | TCP:<ip or name>
+    char  lastPort[64] = "";                 // last port where the ESP32 was found
     DWORD baud      = 921600;
     int   motors    = 4;                     // number of motors to use (X Y Z A by default)
     int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // Mach3 axis of each motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
@@ -84,9 +85,13 @@ struct Settings {
     int   sliceMs   = 4;
     int   bufferMs  = 80;
     int   jogBufferMs = 40;
+    int   wifiBufferMs = 250;
+    int   wifiJogBufferMs = 150;
     int   maxRate   = 95000;
 };
 static Settings g_cfg;
+static void ApplyAhead(bool wifi);
+static bool g_onWifi = false;          // the current link is Wi-Fi (TCP)
 static char     g_iniPath[MAX_PATH];
 
 static void LoadSettings()
@@ -114,6 +119,8 @@ static void LoadSettings()
         WritePrivateProfileStringA("ESP32", "SliceMs", "4", g_iniPath);
         WritePrivateProfileStringA("ESP32", "BufferMs", "80", g_iniPath);
         WritePrivateProfileStringA("ESP32", "JogBufferMs", "40", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "WifiBufferMs", "250", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "WifiJogBufferMs", "150", g_iniPath);
         WritePrivateProfileStringA("ESP32", "MaxStepRate", "95000", g_iniPath);
     }
     GetPrivateProfileStringA("ESP32", "Port", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
@@ -145,6 +152,12 @@ static void LoadSettings()
     if (g_cfg.bufferMs > 2000) g_cfg.bufferMs = 2000;
     if (g_cfg.jogBufferMs < 10) g_cfg.jogBufferMs = 10;
     if (g_cfg.jogBufferMs > 500) g_cfg.jogBufferMs = 500;
+    g_cfg.wifiBufferMs    = GetPrivateProfileIntA("ESP32", "WifiBufferMs", 250, g_iniPath);
+    g_cfg.wifiJogBufferMs = GetPrivateProfileIntA("ESP32", "WifiJogBufferMs", 150, g_iniPath);
+    if (g_cfg.wifiBufferMs < 100) g_cfg.wifiBufferMs = 100;
+    if (g_cfg.wifiBufferMs > 2000) g_cfg.wifiBufferMs = 2000;
+    if (g_cfg.wifiJogBufferMs < 50) g_cfg.wifiJogBufferMs = 50;
+    if (g_cfg.wifiJogBufferMs > 1000) g_cfg.wifiJogBufferMs = 1000;
     if (g_cfg.maxRate < 1000) g_cfg.maxRate = 1000;
     if (g_cfg.maxRate > 99000) g_cfg.maxRate = 99000;
 
@@ -157,9 +170,19 @@ static void LoadSettings()
         MAX_PULSE_HZ = g_cfg.maxRate;
         timingLocked = true;
     }
+    ApplyAhead(g_onWifi);
+}
+
+// Motion kept ahead of the machine, for the link in use (Wi-Fi needs more).
+static void ApplyAhead(bool wifi)
+{
     int sliceMs = g_sliceUs / 1000;
-    GCODE_AHEAD = (g_cfg.bufferMs + sliceMs - 1) / sliceMs;
-    JOG_AHEAD   = (g_cfg.jogBufferMs + sliceMs - 1) / sliceMs;
+    int g = wifi ? g_cfg.wifiBufferMs : g_cfg.bufferMs;
+    int j = wifi ? g_cfg.wifiJogBufferMs : g_cfg.jogBufferMs;
+    GCODE_AHEAD = (g + sliceMs - 1) / sliceMs;
+    JOG_AHEAD   = (j + sliceMs - 1) / sliceMs;
+    if (GCODE_AHEAD > EP_DEVICE_RING - 64) GCODE_AHEAD = EP_DEVICE_RING - 64;
+    if (JOG_AHEAD > GCODE_AHEAD) JOG_AHEAD = GCODE_AHEAD;
 }
 
 // ---------------------------------------------------------------------------------
@@ -448,24 +471,34 @@ static void ResetMotionState()
 }
 
 static bool IsAuto() { return _stricmp(g_cfg.port, "AUTO") == 0; }
+static bool IsWifiScan() { return _stricmp(g_cfg.port, "WIFI") == 0; }
 
 // ---- automatic detection (own thread, never blocks Mach3) ----
 static volatile LONG g_scanBusy = 0, g_scanDone = 0;
-static char  g_scanFound[32];
-static char  g_connectedPort[32];
+static char  g_scanFound[64];
+static char  g_connectedPort[64];
 
 static DWORD WINAPI ScanThread(LPVOID)
 {
     char ports[64][32];
-    int n = SerialLink::ListPorts(ports, 64);
-    char found[32] = "";
+    char found[64] = "";
+    bool usb = !IsWifiScan();          // AUTO: USB first, then Wi-Fi. WIFI: Wi-Fi only.
 
-    // try the last known ESP32 port first
-    if (g_cfg.lastPort[0] && SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
+    // try the last known ESP32 port first (a COM port or a Wi-Fi address)
+    if (g_cfg.lastPort[0] && (usb || SerialLink::IsTcpName(g_cfg.lastPort)) &&
+        SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
         strcpy_s(found, g_cfg.lastPort);
-    for (int i = 0; i < n && !found[0]; i++) {
-        if (_stricmp(ports[i], g_cfg.lastPort) == 0) continue;
-        if (SerialLink::Probe(ports[i], g_cfg.baud, 1200)) strcpy_s(found, ports[i]);
+    if (usb) {
+        int n = SerialLink::ListPorts(ports, 64);
+        for (int i = 0; i < n && !found[0]; i++) {
+            if (_stricmp(ports[i], g_cfg.lastPort) == 0) continue;
+            if (SerialLink::Probe(ports[i], g_cfg.baud, 1200)) strcpy_s(found, ports[i]);
+        }
+    }
+    if (!found[0]) {                   // Wi-Fi: UDP broadcast, then confirm with a TCP handshake
+        int n = SerialLink::Discover(ports, 64, 1000);
+        for (int i = 0; i < n && !found[0]; i++)
+            if (SerialLink::Probe(ports[i], g_cfg.baud, 1500)) strcpy_s(found, ports[i]);
     }
     strcpy_s(g_scanFound, found);
     InterlockedExchange(&g_scanDone, 1);
@@ -494,6 +527,8 @@ static void OpenAndInit(const char *port)
         g_n = st.axes;
     }
     g_link.SetAxes(g_n);
+    g_onWifi = g_link.IsTcp();
+    ApplyAhead(g_onWifi);
     g_mpgInit = false;
     g_ioWarned = false;
     g_connectTick = GetTickCount();
@@ -508,7 +543,7 @@ static void TryOpenLink()
 {
     if (g_link.IsOpen()) return;
 
-    if (!IsAuto()) {                                  // fixed port in the .ini
+    if (!IsAuto() && !IsWifiScan()) {                 // fixed port in the .ini (COMx or TCP:...)
         if (GetTickCount() - g_lastOpenTry < 2000) return;
         g_lastOpenTry = GetTickCount();
         OpenAndInit(g_cfg.port);
@@ -518,7 +553,7 @@ static void TryOpenLink()
     // AUTO: is a finished scan result available?
     if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
         if (g_scanFound[0]) OpenAndInit(g_scanFound);
-        else SetMachError(MSG_NOT_FOUND);
+        else SetMachError(IsWifiScan() ? MSG_NOT_FOUND_WIFI : MSG_NOT_FOUND);
         g_lastOpenTry = GetTickCount();
         return;
     }

@@ -1,4 +1,5 @@
-// SerialLink.h - communication with the ESP32 through a COM port (Win32), on its own thread.
+// SerialLink.h - communication with the ESP32 over USB (COM port) or Wi-Fi (TCP), on its own thread.
+// Port names: "COM5" = USB, "TCP:192.168.1.50" or "TCP:esp32-motion-ab12.local" = Wi-Fi.
 #pragma once
 #include <windows.h>
 #include <stdint.h>
@@ -40,14 +41,18 @@ public:
     ~SerialLink();
 
     bool Open(const char *port, DWORD baud);
+    static bool IsTcpName(const char *port) { return _strnicmp(port, "TCP:", 4) == 0; }
+    bool IsTcp() const { return m_tcp; }
 
     // Automatic detection: opens the port, sends HELLO and waits for a valid
     // STATUS_REPLY (CRC ok) from the firmware. Static (safe to run on another thread).
     static bool Probe(const char *port, DWORD baud, DWORD timeoutMs);
     // Lists the existing COM ports (Windows registry), without duplicates.
     static int ListPorts(char ports[][32], int max);
+    // Wi-Fi discovery: UDP broadcast, fills "TCP:<ip>" names of the ESP32s that answered.
+    static int Discover(char ports[][32], int max, DWORD timeoutMs);
     void Close();
-    bool IsOpen() const { return m_h != INVALID_HANDLE_VALUE; }
+    bool IsOpen() const { return m_h != INVALID_HANDLE_VALUE || m_sock != (UINT_PTR)~0; }
 
     // Number of motors sent in each slice (1..6). Set before queueing.
     void SetAxes(int axes);
@@ -73,8 +78,8 @@ public:
 
     EspStatus Status();
     int  DeviceBuffered();       // slices on the ESP32 (estimate, includes in-flight)
-    bool Connected();            // a status arrived within the last 300 ms
-    bool AckLost();              // a MOVE has been unacknowledged for more than EP_ACK_TIMEOUT_MS
+    bool Connected();            // a status arrived recently (300 ms USB, 800 ms Wi-Fi)
+    bool AckLost();              // a MOVE unacknowledged for more than EP_ACK_TIMEOUT_MS (USB) / _WIFI_MS
 
 private:
     static DWORD WINAPI ThreadProc(LPVOID p);
@@ -83,6 +88,10 @@ private:
     void HandleRx(const uint8_t *buf, DWORD n);
 
     HANDLE m_h = INVALID_HANDLE_VALUE;
+    UINT_PTR m_sock = (UINT_PTR)~0;   // SOCKET (INVALID_SOCKET when closed); winsock stays in the .cpp
+    bool   m_tcp = false;
+    bool   OpenTcp(const char *host);
+    int    ReadSome(uint8_t *buf, int max);
     HANDLE m_thread = NULL;
     volatile bool m_stop = false;
     CRITICAL_SECTION m_cs;       // guards m_q, m_status, m_inFlight

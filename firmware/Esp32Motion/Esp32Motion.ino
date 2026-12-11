@@ -26,11 +26,29 @@
  *  - E-stop input and limit inputs stop the motion inside the interrupt (no PC in the loop);
  *  - in E-stop no new pulse starts, ENABLE and all outputs are switched off, spindle PWM 0;
  *  - the E-stop stays latched until Mach3 sends ENABLE (RESET button).
+ *
+ * Wi-Fi (optional, together with USB - see docs/wifi.md):
+ *  - the same protocol over TCP port 5150; the PC finds the ESP32 with a UDP broadcast (5151);
+ *  - only one link controls the machine; the other link can take over only while the
+ *    motors are disabled or in E-stop;
+ *  - over Wi-Fi the watchdog is 400 ms (Wi-Fi has larger delay spikes than USB);
+ *  - setup: with no network saved (or not reachable for 20 s) the ESP32 opens the network
+ *    "ESP32-Motion-XXXX" (password esp32motion); open http://192.168.4.1 and enter your Wi-Fi.
+ *    Hold BOOT for 3 s while powering on to forget the saved network.
  */
 
 #include <Arduino.h>
 #include "soc/gpio_struct.h"
 #include "driver/pulse_cnt.h"
+
+#define WIFI_ENABLE 1          /* 0 = USB only (no Wi-Fi code at all) */
+#if WIFI_ENABLE
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <ESPmDNS.h>
+#endif
 
 #define TICK_HZ     200000UL   /* pulse interrupt rate: STEP pulse = 1 tick (5 us) */
 #define MC_TICK_HZ  TICK_HZ
@@ -60,11 +78,16 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.6.0"
+#define FW_VERSION  "0.7.0"
+#define PIN_BOOT    0          /* BOOT button: hold 3 s at power on = forget the Wi-Fi network */
+#define AP_PASS     "esp32motion"   /* password of the setup network (8+ characters) */
 
 /* ------------ state ------------ */
 static mc_state mc;
-static ep_parser parser;
+/* Links: frames can arrive over USB or Wi-Fi (TCP). Only the active link controls the machine. */
+enum { LINK_USB = 0, LINK_TCP = 1 };
+static ep_parser parsers[2];
+static uint8_t activeLink = LINK_USB;
 static hw_timer_t *timer = nullptr;
 static pcnt_unit_handle_t mpgUnit = nullptr;
 
@@ -158,7 +181,27 @@ static void applyOutputs()
     }
 }
 
-static void sendStatus()
+#if WIFI_ENABLE
+static WiFiServer tcpServer(EP_TCP_PORT);
+static WiFiClient tcpClient;
+static WiFiUDP    udp;
+static WebServer  web(80);
+static Preferences prefs;
+static String     wifiSsid, wifiPass;
+static char       hostName[24];
+static uint32_t   wifiStartMs = 0;
+static bool       apOn = false, mdnsOn = false;
+#endif
+
+static void writeLink(uint8_t link, const uint8_t *f, int n)
+{
+#if WIFI_ENABLE
+    if (link == LINK_TCP) { if (tcpClient && tcpClient.connected()) tcpClient.write(f, n); return; }
+#endif
+    Serial.write(f, n);
+}
+
+static void sendStatus(uint8_t link)
 {
     uint8_t p[EP_IO_STATUS_LEN(MC_AXES) + 2], f[EP_IO_STATUS_LEN(MC_AXES) + 6];
     uint8_t flags = pendingFlags | estopReason;
@@ -174,7 +217,7 @@ static void sendStatus()
     p[6] = NUM_MOTORS;
     for (int a = 0; a < NUM_MOTORS; a++) ep_put32(p + EP_STATUS_HDR + 4 * a, (uint32_t)mc.pos[a]);
     int n = ep_build(f, EP_STATUS_REPLY, p, EP_STATUS_LEN(NUM_MOTORS));
-    Serial.write(f, n);
+    writeLink(link, f, n);
 
     /* I/O status right after (ignored by older plugins) */
     p[0] = mc.inStable;
@@ -189,10 +232,24 @@ static void sendStatus()
     for (int a = 0; a < NUM_MOTORS; a++) ep_put32(p + EP_IO_STATUS_HDR + 1 + 4 * a, (uint32_t)mc.probePos[a]);
     ep_put16(p + EP_IO_STATUS_LEN(NUM_MOTORS), (uint16_t)(MC_TICK_HZ / 100));   /* tells the plugin the max step rate */
     n = ep_build(f, EP_IO_STATUS, p, EP_IO_STATUS_LEN(NUM_MOTORS) + 2);
-    Serial.write(f, n);
+    writeLink(link, f, n);
 
-    pendingFlags = 0;
-    lastStatusMs = millis();
+    if (link == activeLink) {
+        pendingFlags = 0;
+        lastStatusMs = millis();
+    }
+}
+
+static void sendStatus() { sendStatus(activeLink); }
+
+/* The link that controls the machine changes only while the motors cannot move. */
+static void selectLink(uint8_t link)
+{
+    if (link == activeLink) return;
+    activeLink = link;
+    seqSynced = false;
+    mc_set_watchdog_ms(&mc, link == LINK_TCP ? EP_WATCHDOG_WIFI_MS : EP_WATCHDOG_MS);
+    mc_feed_watchdog(&mc);
 }
 
 static void doEstop()
@@ -288,10 +345,22 @@ static void setupMpg()
     pcnt_unit_start(mpgUnit);
 }
 
-static void handleFrame()
+static void handleFrame(uint8_t link)
 {
+    ep_parser &parser = parsers[link];
     const uint8_t *b = parser.buf;
-    mc_feed_watchdog(&mc);               /* any valid frame feeds the watchdog */
+
+    if (link != activeLink) {
+        /* HELLO from the other link takes over, but only while the motors cannot move.
+         * Otherwise that link only gets status answers (auto detection still works)
+         * and its frames do NOT feed the watchdog. */
+        if (parser.type == EP_HELLO && (!mc.enabled || mc.estop)) selectLink(link);
+        else {
+            if (parser.type == EP_HELLO || parser.type == EP_STATUS) sendStatus(link);
+            return;
+        }
+    }
+    mc_feed_watchdog(&mc);               /* any valid frame on the active link feeds the watchdog */
 
     switch (parser.type) {
     case EP_MOVE: {
@@ -429,6 +498,156 @@ static void handleFrame()
     }
 }
 
+/* ------------ Wi-Fi ------------ */
+#if WIFI_ENABLE
+static bool motorsLive() { return mc.enabled && !mc.estop; }
+
+static String htmlEsc(const String &s)
+{
+    String o;
+    for (size_t i = 0; i < s.length(); i++) {
+        char c = s[i];
+        if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '&') o += "&amp;";
+        else if (c == '"') o += "&quot;"; else o += c;
+    }
+    return o;
+}
+
+static void webPage(const String &note)
+{
+    String h = F("<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                 "<title>ESP32 Motion</title><style>body{font-family:sans-serif;background:#0d1117;color:#e5e7eb;"
+                 "max-width:420px;margin:24px auto;padding:0 16px}input,button{width:100%;padding:10px;margin:6px 0;"
+                 "font-size:16px;box-sizing:border-box}button{background:#14b8a6;color:#fff;border:0;border-radius:6px}"
+                 ".box{background:#111827;border:1px solid #14b8a6;border-radius:8px;padding:12px;margin:12px 0}"
+                 ".note{color:#fcd34d}</style></head><body><h2>ESP32 Motion</h2><div class='box'>");
+    h += String("Firmware: " FW_VERSION "<br>Host: ") + hostName + ".local<br>";
+    String net = "not connected";
+    if (WiFi.status() == WL_CONNECTED)
+        net = htmlEsc(WiFi.SSID()) + " (" + WiFi.localIP().toString() + ", " + String(WiFi.RSSI()) + " dBm)";
+    h += "Wi-Fi: " + net + "<br>";
+    h += String("Mach3 link: ") + (activeLink == LINK_TCP ? "Wi-Fi" : "USB") + "<br>";
+    h += String("Motors: ") + (mc.estop ? "E-stop" : (mc.enabled ? "enabled" : "disabled")) + "</div>";
+    if (note.length()) h += "<p class='note'>" + note + "</p>";
+    h += F("<form method='POST' action='/save'><b>Wi-Fi network</b><input name='ssid' maxlength='32' placeholder='Network name (SSID)' value='");
+    h += htmlEsc(wifiSsid);
+    h += F("'><input name='pass' type='password' maxlength='64' placeholder='Password'><button>Save and restart</button></form>"
+           "<form method='POST' action='/forget'><button style='background:#b91c1c'>Forget network</button></form>"
+           "<p>Changes are accepted only while the motors are disabled (Mach3 in E-stop).</p></body></html>");
+    web.send(200, "text/html", h);
+}
+
+static void webSave(bool forget)
+{
+    if (motorsLive()) { webPage("Press E-stop in Mach3 first: the ESP32 restarts after saving."); return; }
+    prefs.begin("wifi", false);
+    if (forget) prefs.clear();
+    else { prefs.putString("ssid", web.arg("ssid")); prefs.putString("pass", web.arg("pass")); }
+    prefs.end();
+    web.send(200, "text/html", "<html><body style='font-family:sans-serif'>Saved. Restarting...</body></html>");
+    delay(500);
+    ESP.restart();
+}
+
+static void startAp()
+{
+    if (apOn) return;
+    WiFi.mode(WIFI_AP_STA);                      /* keeps trying the saved network meanwhile */
+    char apName[32];
+    snprintf(apName, sizeof(apName), "ESP32-Motion-%s", hostName + 13);
+    WiFi.softAP(apName, AP_PASS);
+    apOn = true;
+}
+
+static void setupWifi()
+{
+    uint64_t mac = ESP.getEfuseMac();            /* factory MAC: unique per chip */
+    snprintf(hostName, sizeof(hostName), "esp32-motion-%02x%02x",
+             (unsigned)((mac >> 32) & 0xFF), (unsigned)((mac >> 40) & 0xFF));
+
+    /* BOOT held for 3 s at power on: forget the saved network */
+    pinMode(PIN_BOOT, INPUT_PULLUP);
+    uint32_t t0 = millis();
+    while (digitalRead(PIN_BOOT) == LOW && millis() - t0 < 3000) { digitalWrite(PIN_LED, (millis() / 100) & 1); delay(10); }
+    if (digitalRead(PIN_BOOT) == LOW) { prefs.begin("wifi", false); prefs.clear(); prefs.end(); }
+    digitalWrite(PIN_LED, LOW);
+
+    prefs.begin("wifi", true);
+    wifiSsid = prefs.getString("ssid", "");
+    wifiPass = prefs.getString("pass", "");
+    prefs.end();
+
+    WiFi.persistent(false);
+    WiFi.setHostname(hostName);
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);                        /* no power save: lowest delay */
+    WiFi.setAutoReconnect(true);
+    if (wifiSsid.length()) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    else startAp();
+    wifiStartMs = millis();
+
+    tcpServer.begin();
+    tcpServer.setNoDelay(true);
+    udp.begin(EP_UDP_PORT);
+    web.on("/", HTTP_GET, []() { webPage(""); });
+    web.on("/save", HTTP_POST, []() { webSave(false); });
+    web.on("/forget", HTTP_POST, []() { webSave(true); });
+    web.begin();
+}
+
+static void pollWifi()
+{
+    if (!apOn && WiFi.status() != WL_CONNECTED && millis() - wifiStartMs > 20000) startAp();
+    if (!mdnsOn && WiFi.status() == WL_CONNECTED) {
+        mdnsOn = MDNS.begin(hostName);
+        if (mdnsOn) MDNS.addService("esp32motion", "tcp", EP_TCP_PORT);
+    }
+
+    /* one TCP client; a new one replaces the old one unless the old one is driving the motors */
+    if (tcpServer.hasClient()) {
+        WiFiClient c = tcpServer.accept();
+        bool busy = tcpClient && tcpClient.connected() && activeLink == LINK_TCP && motorsLive();
+        if (busy) c.stop();
+        else {
+            tcpClient.stop();
+            tcpClient = c;
+            tcpClient.setNoDelay(true);
+            ep_parser_init(&parsers[LINK_TCP]);
+        }
+    }
+    if (tcpClient && tcpClient.connected()) {
+        uint8_t buf[256];
+        int n;
+        while ((n = tcpClient.available()) > 0) {
+            n = tcpClient.read(buf, n > (int)sizeof(buf) ? (int)sizeof(buf) : n);
+            for (int i = 0; i < n; i++) {
+                ep_push(&parsers[LINK_TCP], buf[i]);
+                int r;
+                while ((r = ep_poll(&parsers[LINK_TCP])) != 0) {
+                    if (r == 1) handleFrame(LINK_TCP);
+                    else if (activeLink == LINK_TCP) pendingFlags |= EPF_CRC_ERR;
+                }
+            }
+        }
+    }
+
+    /* discovery: answer "ESP32MOTION?" with "ESP32MOTION <hostname> <version>" */
+    int len = udp.parsePacket();
+    if (len > 0) {
+        char q[32] = { 0 };
+        udp.read((uint8_t *)q, sizeof(q) - 1);
+        if (strncmp(q, EP_DISCOVER_QUERY, strlen(EP_DISCOVER_QUERY)) == 0) {
+            char a[64];
+            int an = snprintf(a, sizeof(a), "%s %s %s", EP_DISCOVER_REPLY, hostName, FW_VERSION);
+            udp.beginPacket(udp.remoteIP(), udp.remotePort());
+            udp.write((const uint8_t *)a, an);
+            udp.endPacket();
+        }
+    }
+    web.handleClient();
+}
+#endif
+
 /* ------------ setup / loop ------------ */
 static void startPulseTimer(void *)
 {
@@ -465,24 +684,32 @@ void setup()
 
     mc_init(&mc, EP_DEFAULT_SLICE_US, NUM_MOTORS);
     mc_set_watchdog_ms(&mc, EP_WATCHDOG_MS);
-    ep_parser_init(&parser);
+    ep_parser_init(&parsers[LINK_USB]);
+    ep_parser_init(&parsers[LINK_TCP]);
     applyEnable();
 
     /* The timer interrupt is installed from a task on core 0, so it runs there;
      * the Arduino loop (USB, parser, homing, MPG) stays on core 1. */
     xTaskCreatePinnedToCore(startPulseTimer, "pulse", 4096, NULL, configMAX_PRIORITIES - 1, NULL, 0);
+
+#if WIFI_ENABLE
+    setupWifi();
+#endif
 }
 
 void loop()
 {
     while (Serial.available()) {
-        ep_push(&parser, (uint8_t)Serial.read());
+        ep_push(&parsers[LINK_USB], (uint8_t)Serial.read());
         int r;
-        while ((r = ep_poll(&parser)) != 0) {
-            if (r == 1) handleFrame();
-            else pendingFlags |= EPF_CRC_ERR;
+        while ((r = ep_poll(&parsers[LINK_USB])) != 0) {
+            if (r == 1) handleFrame(LINK_USB);
+            else if (activeLink == LINK_USB) pendingFlags |= EPF_CRC_ERR;
         }
     }
+#if WIFI_ENABLE
+    pollWifi();
+#endif
 
     uint32_t now = millis();
 

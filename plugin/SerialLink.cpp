@@ -1,6 +1,68 @@
 // SerialLink.cpp
+#include <winsock2.h>          // before windows.h (included by SerialLink.h)
+#include <ws2tcpip.h>
 #include "SerialLink.h"
 #include <stdio.h>
+
+static bool NetInit()
+{
+    static bool ok = false;
+    if (!ok) { WSADATA w; ok = WSAStartup(MAKEWORD(2, 2), &w) == 0; }
+    return ok;
+}
+
+// TCP connection with a timeout; returns INVALID_SOCKET on failure.
+// host: "192.168.1.50", "name.local" or either with ":port".
+static SOCKET ConnectTcp(const char *host, DWORD timeoutMs)
+{
+    if (!NetInit()) return INVALID_SOCKET;
+    char h[64];
+    strncpy_s(h, host, _TRUNCATE);
+    char port[8];
+    _snprintf_s(port, sizeof(port), _TRUNCATE, "%d", EP_TCP_PORT);
+    char *colon = strchr(h, ':');
+    if (colon) { *colon = 0; strncpy_s(port, colon + 1, _TRUNCATE); }
+
+    addrinfo hints = {0}, *res = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(h, port, &hints, &res) != 0 || !res) return INVALID_SOCKET;
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) { freeaddrinfo(res); return s; }
+    u_long nb = 1;
+    ioctlsocket(s, FIONBIO, &nb);
+    connect(s, res->ai_addr, (int)res->ai_addrlen);
+    freeaddrinfo(res);
+    fd_set w, e;
+    FD_ZERO(&w); FD_SET(s, &w);
+    FD_ZERO(&e); FD_SET(s, &e);
+    timeval tv = { (long)(timeoutMs / 1000), (long)((timeoutMs % 1000) * 1000) };
+    if (select(0, NULL, &w, &e, &tv) <= 0 || FD_ISSET(s, &e)) { closesocket(s); return INVALID_SOCKET; }
+    nb = 0;
+    ioctlsocket(s, FIONBIO, &nb);
+    BOOL one = TRUE;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));   // no batching delay
+    return s;
+}
+
+// Waits up to waitMs for data, then reads what is there. <0 = connection lost.
+static int TcpRead(SOCKET s, uint8_t *buf, int max, DWORD waitMs)
+{
+    fd_set r;
+    FD_ZERO(&r); FD_SET(s, &r);
+    timeval tv = { 0, (long)(waitMs * 1000) };
+    int k = select(0, &r, NULL, NULL, &tv);
+    if (k < 0) return -1;
+    if (k == 0) return 0;
+    int n = recv(s, (char *)buf, max, 0);
+    return n > 0 ? n : -1;
+}
+
+static bool IsStatusFrame(ep_parser *p)
+{
+    return p->type == EP_STATUS_REPLY && p->len >= EP_STATUS_HDR &&
+           p->buf[6] >= 1 && p->buf[6] <= EP_MAX_AXES && p->len == EP_STATUS_LEN(p->buf[6]);
+}
 
 SerialLink::SerialLink()
 {
@@ -48,6 +110,29 @@ static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
 
 bool SerialLink::Probe(const char *port, DWORD baud, DWORD timeoutMs)
 {
+    if (IsTcpName(port)) {
+        SOCKET s = ConnectTcp(port + 4, timeoutMs);
+        if (s == INVALID_SOCKET) return false;
+        uint8_t hello[4];
+        int hn = ep_build(hello, EP_HELLO, NULL, 0);
+        send(s, (const char *)hello, hn, 0);
+        ep_parser p;
+        ep_parser_init(&p);
+        bool found = false;
+        DWORD start = GetTickCount();
+        while (!found && GetTickCount() - start < timeoutMs) {
+            uint8_t rx[256];
+            int n = TcpRead(s, rx, sizeof(rx), 20);
+            if (n < 0) break;
+            for (int i = 0; i < n && !found; i++) {
+                ep_push(&p, rx[i]);
+                int r;
+                while ((r = ep_poll(&p)) != 0) if (r == 1 && IsStatusFrame(&p)) found = true;
+            }
+        }
+        closesocket(s);
+        return found;
+    }
     HANDLE h = OpenComRaw(port, baud, 20);
     if (h == INVALID_HANDLE_VALUE) return false;   // missing or in use
     ep_parser p;
@@ -70,9 +155,7 @@ bool SerialLink::Probe(const char *port, DWORD baud, DWORD timeoutMs)
                 ep_push(&p, rx[i]);
                 int r;
                 while ((r = ep_poll(&p)) != 0)
-                    if (r == 1 && p.type == EP_STATUS_REPLY && p.len >= EP_STATUS_HDR &&
-                        p.buf[6] >= 1 && p.buf[6] <= EP_MAX_AXES && p.len == EP_STATUS_LEN(p.buf[6]))
-                        found = true;
+                    if (r == 1 && IsStatusFrame(&p)) found = true;
             }
         }
     }
@@ -101,11 +184,78 @@ int SerialLink::ListPorts(char ports[][32], int max)
     return count;
 }
 
+int SerialLink::Discover(char ports[][32], int max, DWORD timeoutMs)
+{
+    if (!NetInit()) return 0;
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return 0;
+    BOOL one = TRUE;
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one));
+    sockaddr_in to = {0};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(EP_UDP_PORT);
+    to.sin_addr.s_addr = INADDR_BROADCAST;
+    const char *q = EP_DISCOVER_QUERY;
+    int count = 0;
+    DWORD start = GetTickCount(), lastSend = 0;
+    while (GetTickCount() - start < timeoutMs && count < max) {
+        if (lastSend == 0 || GetTickCount() - lastSend > 300) {     // UDP can be lost: repeat
+            sendto(s, q, (int)strlen(q), 0, (sockaddr *)&to, sizeof(to));
+            lastSend = GetTickCount();
+        }
+        fd_set r;
+        FD_ZERO(&r); FD_SET(s, &r);
+        timeval tv = { 0, 50000 };
+        if (select(0, &r, NULL, NULL, &tv) <= 0) continue;
+        char a[96];
+        sockaddr_in from = {0};
+        int flen = sizeof(from);
+        int n = recvfrom(s, a, sizeof(a) - 1, 0, (sockaddr *)&from, &flen);
+        if (n <= 0) continue;
+        a[n] = 0;
+        if (strncmp(a, EP_DISCOVER_REPLY " ", strlen(EP_DISCOVER_REPLY) + 1) != 0) continue;
+        char ip[32], name[32];
+        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+        _snprintf_s(name, sizeof(name), _TRUNCATE, "TCP:%s", ip);
+        bool dup = false;
+        for (int k = 0; k < count; k++) if (_stricmp(ports[k], name) == 0) dup = true;
+        if (!dup) strcpy_s(ports[count++], 32, name);
+    }
+    closesocket(s);
+    return count;
+}
+
+bool SerialLink::OpenTcp(const char *host)
+{
+    SOCKET s = ConnectTcp(host, 1500);
+    if (s == INVALID_SOCKET) return false;
+    m_sock = (UINT_PTR)s;
+    m_tcp = true;
+    return true;
+}
+
+int SerialLink::ReadSome(uint8_t *buf, int max)
+{
+    if (m_tcp) {
+        int n = TcpRead((SOCKET)m_sock, buf, max, 1);
+        if (n < 0) { Sleep(5); return 0; }      // connection lost: Connected() turns false
+        return n;
+    }
+    DWORD n = 0;
+    if (ReadFile(m_h, buf, max, &n, NULL)) return (int)n;
+    return 0;
+}
+
 bool SerialLink::Open(const char *port, DWORD baud)
 {
     Close();
-    m_h = OpenComRaw(port, baud, 1);   // reads return within ~1 ms: low latency for acks and credit
-    if (m_h == INVALID_HANDLE_VALUE) return false;
+    if (IsTcpName(port)) {
+        if (!OpenTcp(port + 4)) return false;
+    } else {
+        m_h = OpenComRaw(port, baud, 1);   // reads return within ~1 ms: low latency for acks and credit
+        if (m_h == INVALID_HANDLE_VALUE) return false;
+        m_tcp = false;
+    }
 
     ep_parser_init(&m_parser);
     m_stop = false;
@@ -126,6 +276,8 @@ void SerialLink::Close()
         m_thread = NULL;
     }
     if (m_h != INVALID_HANDLE_VALUE) { CloseHandle(m_h); m_h = INVALID_HANDLE_VALUE; }
+    if (m_sock != (UINT_PTR)INVALID_SOCKET) { closesocket((SOCKET)m_sock); m_sock = (UINT_PTR)INVALID_SOCKET; }
+    m_tcp = false;
     EnterCriticalSection(&m_cs);
     m_status = EspStatus();
     m_io = IoStatus();
@@ -166,12 +318,13 @@ void SerialLink::ClearQueue()
 
 void SerialLink::WriteFrame(uint8_t type, const uint8_t *payload, uint8_t len)
 {
-    if (m_h == INVALID_HANDLE_VALUE) return;
+    if (!IsOpen()) return;
     uint8_t f[EP_MAX_FRAME];
     int n = ep_build(f, type, payload, len);
     DWORD w = 0;
     EnterCriticalSection(&m_wcs);
-    WriteFile(m_h, f, n, &w, NULL);
+    if (m_tcp) send((SOCKET)m_sock, (const char *)f, n, 0);
+    else WriteFile(m_h, f, n, &w, NULL);
     LeaveCriticalSection(&m_wcs);
 }
 
@@ -187,7 +340,8 @@ void SerialLink::ResetFlow()
 bool SerialLink::AckLost()
 {
     EnterCriticalSection(&m_cs);
-    bool lost = m_ackPending && (GetTickCount() - m_lastMoveTick) > EP_ACK_TIMEOUT_MS;
+    DWORD limit = m_tcp ? EP_ACK_TIMEOUT_WIFI_MS : EP_ACK_TIMEOUT_MS;
+    bool lost = m_ackPending && (GetTickCount() - m_lastMoveTick) > limit;
     LeaveCriticalSection(&m_cs);
     return lost;
 }
@@ -284,7 +438,7 @@ int SerialLink::DeviceBuffered()
 bool SerialLink::Connected()
 {
     EspStatus s = Status();
-    return s.valid && (GetTickCount() - s.tick) < 300;
+    return s.valid && (GetTickCount() - s.tick) < (m_tcp ? 800u : 300u);
 }
 
 void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
@@ -348,8 +502,8 @@ void SerialLink::Run()
     DWORD lastPoll = 0;
 
     while (!m_stop) {
-        DWORD n = 0;
-        if (ReadFile(m_h, rx, sizeof(rx), &n, NULL) && n) HandleRx(rx, n);
+        int n = ReadSome(rx, sizeof(rx));
+        if (n > 0) HandleRx(rx, (DWORD)n);
 
         // How much can we send? reported free - what is still "in flight".
         uint8_t payload[EP_MAX_PAYLOAD];

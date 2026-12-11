@@ -28,14 +28,15 @@ enum MsgId {
     MSG_HOME_FAIL,          // %c axis
     MSG_NO_PROBE_INPUT,
     MSG_FW_NO_IO,
+    MSG_NOT_FOUND_WIFI,
     MSG_COUNT
 };
 
 static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_CONNECTED        */ "ESP32: connected on %s - %d motors",
     /* MSG_LINK_OK          */ "ESP32: connected",
-    /* MSG_NOT_FOUND        */ "ESP32: not found on any COM port - check the USB cable and driver",
-    /* MSG_NO_LINK          */ "ESP32: no communication - check the USB cable and COM port",
+    /* MSG_NOT_FOUND        */ "ESP32: not found on USB or Wi-Fi - check the USB cable, driver or Wi-Fi setup",
+    /* MSG_NO_LINK          */ "ESP32: no communication - check the USB cable or the Wi-Fi signal",
     /* MSG_MOTORS_LIMITED   */ "ESP32: has %d motor(s), using %d [Motors=%d in .ini]",
     /* MSG_ACK_LOST         */ "ESP32: motion packet not acknowledged - E-stop",
     /* MSG_WATCHDOG         */ "ESP32: watchdog, PC stopped communicating - press RESET",
@@ -44,7 +45,7 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_CFG_BODY: name, port, "connected on", connected port, baud, motors in .ini,
        motors on ESP32, motor map, link status, .ini path */
     "%s\n\n"
-    "Port: %s%s%s   Baud: %lu\n"
+    "Port: %s%s%s   Baud: %lu   (AUTO = USB then Wi-Fi, WIFI, COMx or TCP:address)\n"
     "Motors in .ini: %d   Motors on ESP32: %d\n%s\n"
     "Link: %s\n"
     "I/O: port 1 pins 1-4 = IN1-IN4 and OUT1-OUT4, MPG = port 1 pins 10 (A) and 11 (B)\n\n"
@@ -62,4 +63,5 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_HOME_FAIL        */ "ESP32: %c axis homing failed - check the home switch and wiring",
     /* MSG_NO_PROBE_INPUT   */ "ESP32: no probe input - set Probe on port 1, pin 1-4 in Ports and Pins",
     /* MSG_FW_NO_IO         */ "ESP32: firmware without I/O support - update the ESP32 firmware",
+    /* MSG_NOT_FOUND_WIFI   */ "ESP32: not found on the Wi-Fi network - check that the PC and the ESP32 are on the same network",
 };

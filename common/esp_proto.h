@@ -81,6 +81,15 @@ enum { EP_HOME_IDLE = 0, EP_HOME_SEEK, EP_HOME_BACKOFF, EP_HOME_DONE, EP_HOME_FA
 /* On the PC: MOVE not acknowledged for this long -> E-stop in Mach3. */
 #define EP_ACK_TIMEOUT_MS 150
 
+/* Wi-Fi link (firmware >= 0.7.0). The same frames travel over a TCP stream; Wi-Fi has
+ * larger delay spikes than USB, so the watchdog and the ack timeout are longer there. */
+#define EP_TCP_PORT            5150   /* control link: one client at a time               */
+#define EP_UDP_PORT            5151   /* discovery: PC broadcasts EP_DISCOVER_QUERY       */
+#define EP_WATCHDOG_WIFI_MS    400
+#define EP_ACK_TIMEOUT_WIFI_MS 400
+#define EP_DISCOVER_QUERY      "ESP32MOTION?"
+#define EP_DISCOVER_REPLY      "ESP32MOTION"  /* reply: "ESP32MOTION <hostname> <fw version>" */
+
 /* ---------- helpers ---------- */
 static inline uint8_t ep_crc8(const uint8_t *d, int n, uint8_t crc)
 {

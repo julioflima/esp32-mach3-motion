@@ -1,1 +1,129 @@
-# esp32-mach3-motion
+# ESP32 Motion para Mach3
+
+**Controle 2 motores de passo pelo Mach3 usando um ESP32 barato como placa de movimento USB.**
+
+Este projeto substitui as placas "Mach3 USB Interface" (as que usam o plugin `RnRMotion.dll`, que aparecem no Mach3 como *RnRMotionControllerECO-V2.0*) por um **ESP32 DevKit** comum, com **código aberto** dos dois lados: o plugin do Mach3 e o firmware do ESP32.
+
+O ESP32 tem só as saídas que interessam: **STEP** e **DIR** para cada um dos dois motores (e um ENABLE opcional).
+
+---
+
+## A ideia
+
+O Mach3 foi feito para gerar pulsos pela porta paralela do PC. Como os PCs modernos não têm mais porta paralela (e o Windows não garante tempo real), surgiram as placas de **movimento externo**: o Mach3 calcula a trajetória e um plugin entrega essa trajetória a uma placa, que gera os pulsos com temporização de hardware.
+
+O `RnRMotion.dll` faz exatamente isso, mas com um protocolo USB fechado, que só funciona com a placa dele. Aqui fazemos a mesma coisa com um protocolo aberto e um ESP32:
+
+```
+┌──────────────── PC (Windows) ────────────────┐        ┌────────── ESP32 ──────────┐
+│                                              │        │                           │
+│  Mach3 ──► planejador de trajetória          │        │  buffer de 1024 fatias    │
+│              │  (modo externo EX_VMS:        │  USB   │          │                │
+│              │   "passos por fatia de 4 ms") │ serial │  timer 100 kHz (DDA)      │
+│              ▼                               │ 921600 │          │                │
+│  Esp32Motion.dll ──► fatias {dX, dY} ────────┼───────►│  STEP/DIR motor X ──► driver
+│        ▲                                     │        │  STEP/DIR motor Y ──► driver
+│        └──── posição real / status ◄─────────┼────────│                           │
+└──────────────────────────────────────────────┘        └───────────────────────────┘
+```
+
+1. **Mach3** interpreta o G-code e, no modo de movimento externo `EX_VMS`, divide o caminho em **fatias de 4 ms**, dizendo quantos passos cada eixo deve dar em cada fatia (já com aceleração, desaceleração e velocidade do *Motor Tuning*).
+2. O **plugin** (`Esp32Motion.dll`) lê essas fatias, arredonda para passos inteiros (guardando a fração para não perder precisão) e manda ao ESP32 em pacotes com CRC. Ele também faz o **jog** (perfil trapezoidal) e a referência dos eixos.
+3. O **ESP32** guarda as fatias num buffer e, numa interrupção de 100 kHz, distribui os passos de cada fatia de forma uniforme (algoritmo DDA/Bresenham), gerando pulsos limpos de STEP/DIR.
+4. O ESP32 devolve a **posição real** e o espaço livre no buffer; o plugin usa isso para controle de fluxo e para atualizar os **DROs** do Mach3.
+
+### Por que fatias de tempo?
+É o mesmo modelo que o Mach3 usava na porta paralela, só que "empacotado": toda a matemática de trajetória continua no Mach3 (que já faz isso muito bem), e o ESP32 só precisa ser pontual. Isso deixa o firmware pequeno, previsível e fácil de auditar.
+
+### Segurança
+- **E-stop** no Mach3 → o plugin manda parar na hora e o ESP32 limpa o buffer.
+- **Cabo desconectado** ou Mach3 travado → sem pacotes por 1 s, o ESP32 entra em E-stop sozinho e desliga o ENABLE.
+- O plugin mantém no máximo **0,5 s** de movimento "à frente" (0,2 s no jog), então um Stop/Reset tem latência curta.
+
+---
+
+## Especificações
+
+| Item | Valor |
+|---|---|
+| Motores | 2 (mapeáveis para quaisquer eixos do Mach3; padrão X e Y) |
+| Saídas | STEP + DIR por motor, ENABLE opcional |
+| Frequência máxima de passos | ~45 kHz por motor (limite configurado no Mach3) |
+| Largura do pulso de STEP | 10 µs |
+| Setup de DIR antes do STEP | ≥ 10 µs |
+| Ligação | USB (serial 921600 baud) |
+| Fatia de tempo | 4 ms |
+| Placa | ESP32 DevKit (ESP32-WROOM-32) |
+| Mach3 | R3.043 (32 bits) |
+
+---
+
+## Estrutura do repositório
+
+| Pasta | Conteúdo |
+|---|---|
+| `common/` | Protocolo serial (`esp_proto.h`) e gerador de pulsos (`motion_core.h`), compartilhados entre plugin, firmware e testes |
+| `firmware/Esp32Motion/` | Programa do ESP32 (Arduino IDE) |
+| `plugin/` | Plugin do Mach3 (DLL Windows 32 bits, C++) |
+| `tools/` | Ferramenta para testar o ESP32 sem o Mach3 |
+| `tests/` | Testes automáticos do gerador de pulsos e do protocolo |
+| `.github/workflows/` | Compila a DLL automaticamente no GitHub (veja *Releases/Actions*) |
+
+---
+
+## Ligações do ESP32
+
+| Sinal | GPIO |
+|---|---|
+| Motor X — STEP | 25 |
+| Motor X — DIR | 26 |
+| Motor Y — STEP | 18 |
+| Motor Y — DIR | 19 |
+| ENABLE (opcional, ativo em nível baixo) | 23 |
+| LED de status (aceso = habilitado, piscando = E-stop) | 2 |
+
+Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**: a maioria dos drivers com entrada optoacoplada (TB6600, DM542 etc.) funciona ligando STEP+/DIR+ a 3,3 V e STEP−/DIR− aos GPIOs (ou ao contrário, conforme o driver). Se o driver exigir 5 V, use um buffer tipo 74HCT245.
+
+---
+
+## Como usar
+
+### 1. Gravar o ESP32
+1. Instale a Arduino IDE e o pacote de placas **esp32** (versão 3.x).
+2. Abra `firmware/Esp32Motion/Esp32Motion.ino`.
+3. Placa: **ESP32 Dev Module**. Grave.
+
+### 2. Instalar o plugin
+1. Baixe `Esp32Motion.dll` em **Actions** (último build verde → *Artifacts*) ou em **Releases**.
+2. Copie para `C:\Mach3\PlugIns\`.
+3. Abra o Mach3 e escolha **ESP32-Motion-2eixos** na janela "Motion Control Hardware PlugIn sensed".
+4. Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`. Ajuste a porta COM:
+   ```ini
+   [ESP32]
+   Porta=COM3
+   Baud=921600
+   EixoMotor1=0   ; 0=X 1=Y 2=Z 3=A
+   EixoMotor2=1
+   EnableInvertido=1
+   ```
+   (atalho: *Config > Config Plugins > ESP32-Motion > CONFIG*). Depois aperte **RESET** no Mach3.
+5. Configure **Motor Tuning** (passos por unidade, velocidade, aceleração) como sempre. Inversão de STEP/DIR: *Ports and Pins > Motor Outputs > Low Active*.
+
+### 3. Testar sem o Mach3
+```bash
+pip install pyserial
+python tools/esp32_test.py COM3 --x 3200 --y -1600
+```
+
+---
+
+## Status
+
+🚧 **Primeira versão, em teste.** O firmware e o protocolo têm testes automáticos; o plugin compila no GitHub Actions, mas ainda precisa ser validado numa máquina real com o Mach3. Abra uma *issue* com o que encontrar.
+
+Ainda não implementado: chaves de home/limite (o ESP32 só tem saídas), sonda, saídas de spindle/coolant.
+
+## Créditos
+
+- Interface de plugin do Mach3: ArtSoft / Newfangled Solutions e o *Mach Plugin Wizard* (Edward D. Bryson).
+- Os headers do SDK usados na compilação vêm do projeto aberto **[step2mach](https://github.com/jarekkt/step2mach)** (MIT), que também serviu de referência para o modo `EX_VMS`. Eles são baixados automaticamente no build e não fazem parte deste repositório.

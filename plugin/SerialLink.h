@@ -18,6 +18,21 @@ struct EspStatus {
     DWORD    tick = 0;                       // GetTickCount() of the last status
 };
 
+// I/O state reported by firmware >= 0.6.0 (EP_IO_STATUS). valid stays false with older firmware.
+struct IoStatus {
+    bool     valid = false;
+    uint8_t  inputs = 0;          // debounced, after the inversion sent in IOCFG (1 = active)
+    uint8_t  raw = 0;             // raw samples (1 = optocoupler conducting)
+    uint8_t  outputs = 0;
+    uint8_t  flags = 0;           // EPIO_*
+    uint8_t  homeState = 0;       // EP_HOME_*
+    uint8_t  homeMotor = 0;
+    int32_t  mpg = 0;             // MPG encoder count (4 per encoder cycle)
+    int32_t  homePos = 0;         // latched position where the home switch opened
+    int32_t  probePos[EP_MAX_AXES] = {0};
+    DWORD    tick = 0;
+};
+
 class SerialLink {
 public:
     SerialLink();
@@ -47,6 +62,13 @@ public:
     void SendEnable(bool on);
     void SendConfig(uint8_t stepInv, uint8_t dirInv, uint8_t enInv, uint16_t sliceUs);
     void SendSetPos(const int32_t *pos, int axes);
+    void SendIoConfig(uint8_t invert, uint8_t estopMask, uint8_t limitMask, uint8_t debounceTicks, uint16_t pwmHz);
+    void SendOutputs(uint8_t bits, uint16_t spindlePermille);
+    void SendProbe(bool arm, uint8_t input);
+    void SendHome(uint8_t motor, int8_t dir, uint8_t input, uint16_t fast, uint16_t slow, uint32_t accel, uint32_t maxTravel);
+    void SendHomeAbort();
+
+    IoStatus Io();
 
     EspStatus Status();
     int  DeviceBuffered();       // slices on the ESP32 (estimate, includes in-flight)
@@ -66,6 +88,7 @@ private:
     CRITICAL_SECTION m_wcs;      // serializes port writes
     std::deque<Slice> m_q;
     EspStatus m_status;
+    IoStatus  m_io;
     ep_parser m_parser;
     int      m_axes = 2;
     uint8_t  m_seq = 0;

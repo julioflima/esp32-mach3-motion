@@ -128,6 +128,7 @@ void SerialLink::Close()
     if (m_h != INVALID_HANDLE_VALUE) { CloseHandle(m_h); m_h = INVALID_HANDLE_VALUE; }
     EnterCriticalSection(&m_cs);
     m_status = EspStatus();
+    m_io = IoStatus();
     m_q.clear();
     LeaveCriticalSection(&m_cs);
 }
@@ -220,6 +221,50 @@ void SerialLink::SendSetPos(const int32_t *pos, int axes)
     WriteFrame(EP_SETPOS, p, (uint8_t)(1 + 4 * axes));
 }
 
+void SerialLink::SendIoConfig(uint8_t invert, uint8_t estopMask, uint8_t limitMask, uint8_t debounceTicks, uint16_t pwmHz)
+{
+    uint8_t p[6] = { invert, estopMask, limitMask, debounceTicks, 0, 0 };
+    ep_put16(p + 4, pwmHz);
+    WriteFrame(EP_IOCFG, p, 6);
+}
+
+void SerialLink::SendOutputs(uint8_t bits, uint16_t spindlePermille)
+{
+    uint8_t p[3] = { bits, 0, 0 };
+    ep_put16(p + 1, spindlePermille);
+    WriteFrame(EP_OUTPUTS, p, 3);
+}
+
+void SerialLink::SendProbe(bool arm, uint8_t input)
+{
+    uint8_t p[2] = { (uint8_t)(arm ? 1 : 0), input };
+    WriteFrame(EP_PROBE, p, 2);
+}
+
+void SerialLink::SendHome(uint8_t motor, int8_t dir, uint8_t input, uint16_t fast, uint16_t slow, uint32_t accel, uint32_t maxTravel)
+{
+    uint8_t p[15] = { motor, (uint8_t)dir, input };
+    ep_put16(p + 3, fast);
+    ep_put16(p + 5, slow);
+    ep_put32(p + 7, accel);
+    ep_put32(p + 11, maxTravel);
+    WriteFrame(EP_HOME, p, 15);
+}
+
+void SerialLink::SendHomeAbort()
+{
+    uint8_t p = 0xFF;
+    WriteFrame(EP_HOME, &p, 1);
+}
+
+IoStatus SerialLink::Io()
+{
+    EnterCriticalSection(&m_cs);
+    IoStatus s = m_io;
+    LeaveCriticalSection(&m_cs);
+    return s;
+}
+
 EspStatus SerialLink::Status()
 {
     EnterCriticalSection(&m_cs);
@@ -248,6 +293,26 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
         ep_push(&m_parser, buf[i]);
         int r;
         while ((r = ep_poll(&m_parser)) != 0) {
+            if (r == 1 && m_parser.type == EP_IO_STATUS && m_parser.len >= EP_IO_STATUS_HDR + 1) {
+                const uint8_t *b = m_parser.buf;
+                int ax = b[EP_IO_STATUS_HDR];
+                if (ax > EP_MAX_AXES || m_parser.len < EP_IO_STATUS_LEN(ax)) continue;
+                EnterCriticalSection(&m_cs);
+                m_io.valid = true;
+                m_io.inputs = b[0];
+                m_io.raw = b[1];
+                m_io.outputs = b[2];
+                m_io.flags = b[3];
+                m_io.homeState = b[4];
+                m_io.homeMotor = b[5];
+                m_io.mpg = (int32_t)ep_get32(b + 6);
+                m_io.homePos = (int32_t)ep_get32(b + 10);
+                for (int a = 0; a < EP_MAX_AXES; a++)
+                    m_io.probePos[a] = (a < ax) ? (int32_t)ep_get32(b + EP_IO_STATUS_HDR + 1 + 4 * a) : 0;
+                m_io.tick = GetTickCount();
+                LeaveCriticalSection(&m_cs);
+                continue;
+            }
             if (r != 1 || m_parser.type != EP_STATUS_REPLY || m_parser.len < EP_STATUS_HDR) continue;
             const uint8_t *b = m_parser.buf;
             int ax = b[6];

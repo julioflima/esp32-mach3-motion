@@ -22,6 +22,12 @@ enum MsgId {
     MSG_CFG_STATUS_OK,
     MSG_CFG_STATUS_NONE,
     MSG_CFG_SAVED,
+    MSG_ESTOP_INPUT,
+    MSG_LIMIT_TRIP,
+    MSG_HOME_DONE,          // %c axis
+    MSG_HOME_FAIL,          // %c axis
+    MSG_NO_PROBE_INPUT,
+    MSG_FW_NO_IO,
     MSG_COUNT
 };
 
@@ -40,7 +46,8 @@ static const char *const MESSAGES[MSG_COUNT] = {
     "%s\n\n"
     "Port: %s%s%s   Baud: %lu\n"
     "Motors in .ini: %d   Motors on ESP32: %d\n%s\n"
-    "Link: %s\n\n"
+    "Link: %s\n"
+    "I/O: port 1 pins 1-4 = IN1-IN4 and OUT1-OUT4, MPG = port 1 pins 10 (A) and 11 (B)\n\n"
     "STEP/DIR inversion: Config > Ports and Pins > Motor Outputs (Low Active).\n"
     "Speed/acceleration: Config > Motor Tuning.\n\n"
     "Open the configuration file (%s) to edit it?",
@@ -49,4 +56,10 @@ static const char *const MESSAGES[MSG_COUNT] = {
     /* MSG_CFG_STATUS_OK    */ "OK",
     /* MSG_CFG_STATUS_NONE  */ "NO COMMUNICATION",
     /* MSG_CFG_SAVED        */ "After saving the file, press RESET in Mach3 to reconnect.",
+    /* MSG_ESTOP_INPUT      */ "ESP32: E-stop input pressed - release it, then press RESET",
+    /* MSG_LIMIT_TRIP       */ "ESP32: limit switch hit - press RESET and jog off the switch",
+    /* MSG_HOME_DONE        */ "ESP32: %c axis homed",
+    /* MSG_HOME_FAIL        */ "ESP32: %c axis homing failed - check the home switch and wiring",
+    /* MSG_NO_PROBE_INPUT   */ "ESP32: no probe input - set Probe on port 1, pin 1-4 in Ports and Pins",
+    /* MSG_FW_NO_IO         */ "ESP32: firmware without I/O support - update the ESP32 firmware",
 };

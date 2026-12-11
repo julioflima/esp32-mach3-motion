@@ -30,7 +30,7 @@
 #include "Messages.h"
 #include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.5.0"
+#define PLUGIN_NAME   "ESP32-Motion-v0.6.0"
 #define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0.004 s
 #define MAX_PULSE_HZ  45000      // ESP32 limit: (400 ticks/2 - 1) steps per 4 ms ~ 49.7 kHz
 #define GCODE_AHEAD   125        // slices ahead (PC + ESP32) during G-code = 0.5 s
@@ -68,9 +68,11 @@ struct Settings {
     char  port[32]  = "AUTO";                // "AUTO" = search all COM ports for the ESP32
     char  lastPort[32] = "";                 // last port where the ESP32 was found
     DWORD baud      = 921600;
-    int   motors    = 2;                     // number of motors to use (1..6)
+    int   motors    = 4;                     // number of motors to use (X Y Z A by default)
     int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // Mach3 axis of each motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
     int   enableInv = 1;          // ENABLE active low (default for most drivers)
+    int   pwmHz     = 1000;       // spindle PWM frequency (match the 0-10 V converter)
+    int   filterUs  = 30;         // input filter: a change must last this long (10 us steps)
 };
 static Settings g_cfg;
 static char     g_iniPath[MAX_PATH];
@@ -87,7 +89,7 @@ static void LoadSettings()
     if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {
         WritePrivateProfileStringA("ESP32", "Port", "AUTO", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Baud", "921600", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "Motors", "2", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motors", "4", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motor1Axis", "0", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motor2Axis", "1", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motor3Axis", "2", g_iniPath);
@@ -95,12 +97,14 @@ static void LoadSettings()
         WritePrivateProfileStringA("ESP32", "Motor5Axis", "4", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Motor6Axis", "5", g_iniPath);
         WritePrivateProfileStringA("ESP32", "EnableInverted", "1", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "SpindlePwmHz", "1000", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "InputFilterUs", "30", g_iniPath);
     }
     GetPrivateProfileStringA("ESP32", "Port", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
     GetPrivateProfileStringA("ESP32", "LastPort", "", g_cfg.lastPort, sizeof(g_cfg.lastPort), g_iniPath);
     if (g_cfg.port[0] == 0) strcpy_s(g_cfg.port, "AUTO");
     g_cfg.baud      = GetPrivateProfileIntA("ESP32", "Baud", 921600, g_iniPath);
-    g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motors", 2, g_iniPath);
+    g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motors", 4, g_iniPath);
     if (g_cfg.motors < 1) g_cfg.motors = 1;
     if (g_cfg.motors > EP_MAX_AXES) g_cfg.motors = EP_MAX_AXES;
     for (int i = 0; i < EP_MAX_AXES; i++) {
@@ -110,6 +114,12 @@ static void LoadSettings()
         if (g_cfg.axis[i] < 0 || g_cfg.axis[i] > 5) g_cfg.axis[i] = i;
     }
     g_cfg.enableInv = GetPrivateProfileIntA("ESP32", "EnableInverted", 1, g_iniPath);
+    g_cfg.pwmHz     = GetPrivateProfileIntA("ESP32", "SpindlePwmHz", 1000, g_iniPath);
+    g_cfg.filterUs  = GetPrivateProfileIntA("ESP32", "InputFilterUs", 30, g_iniPath);
+    if (g_cfg.pwmHz < 50) g_cfg.pwmHz = 50;
+    if (g_cfg.pwmHz > 20000) g_cfg.pwmHz = 20000;
+    if (g_cfg.filterUs < 10) g_cfg.filterUs = 10;
+    if (g_cfg.filterUs > 2550) g_cfg.filterUs = 2550;
 }
 
 // ---------------------------------------------------------------------------------
@@ -128,6 +138,12 @@ static double g_fracAcc[EP_MAX_AXES];      // accumulated fractional steps (G-co
 static long long g_fracSent[EP_MAX_AXES];
 
 enum Seq { SEQ_IDLE, SEQ_WAIT_IDLE, SEQ_DWELL };
+
+// probing (G31) and homing with switches, both latched by the ESP32 interrupt
+enum ProbeSt { PR_IDLE, PR_ACTIVE, PR_HIT };
+static ProbeSt g_probe = PR_IDLE;
+struct HomeRun { bool run = false; int axis = -1, motor = -1; DWORD t0 = 0; bool sawBusy = false; };
+static HomeRun g_home;
 static Seq    g_seq = SEQ_IDLE;
 static DWORD  g_dwellStart, g_dwellMs;
 
@@ -198,6 +214,143 @@ static void CurrentMachPos(int32_t p[EP_MAX_AXES])
     for (int m = 0; m < EP_MAX_AXES; m++) p[m] = (m < g_n) ? Engine->Axis[g_cfg.axis[m]].Index : 0;
 }
 
+// ---------------------------------------------------------------------------------
+// I/O (firmware >= 0.6.0). Mach3 Config > Ports and Pins, port 1:
+//   Input Signals:  pins 1..4 = IN1..IN4  (limits, home, E-stop, probe, ...)
+//   Output Signals: pins 1..4 = OUT1..OUT4 (spindle relay, flood, mist, ...)
+//   Encoder/MPG's:  MPG A = pin 10, B = pin 11
+// ---------------------------------------------------------------------------------
+#define IO_PORT   1
+#define MPG_PIN_A 10
+
+struct IoCfg { uint8_t invert, estop, limit, debounce; uint16_t pwm; };
+static IoCfg  g_ioSent;
+static bool   g_ioSentValid = false;
+static uint8_t  g_outSent = 0xFF;
+static uint16_t g_dutySent = 0xFFFF;
+static DWORD  g_outTick = 0, g_connectTick = 0;
+static bool   g_mpgInit = false, g_ioWarned = false;
+static int32_t g_mpgLastDev = 0, g_mpgAccum = 0;
+
+// Input index (0..3) a Mach3 input signal is assigned to, or -1.
+static int InputOf(int sig)
+{
+    const InputInfo &in = Engine->InSigs[sig];
+    if (!in.Active || in.InPort != IO_PORT || in.InPin < 1 || in.InPin > 4) return -1;
+    return in.InPin - 1;
+}
+
+static IoCfg ComputeIoCfg()
+{
+    IoCfg c = {};
+    bool seen[4] = { false, false, false, false };
+    for (int sig = 0; sig < nSigs; sig++) {
+        int in = InputOf(sig);
+        if (in < 0) continue;
+        if (!seen[in]) { seen[in] = true; if (Engine->InSigs[sig].Negated) c.invert |= (uint8_t)(1 << in); }
+        if (sig == EMERGENCY) c.estop |= (uint8_t)(1 << in);
+        if (sig < 18 && sig % 3 != 2) c.limit |= (uint8_t)(1 << in);   // X+ X- (XHOME) Y+ Y- ...
+    }
+    c.debounce = (uint8_t)(g_cfg.filterUs / 10);
+    c.pwm = (uint16_t)g_cfg.pwmHz;
+    return c;
+}
+
+static bool SameIoCfg(const IoCfg &a, const IoCfg &b)
+{
+    return a.invert == b.invert && a.estop == b.estop && a.limit == b.limit && a.debounce == b.debounce && a.pwm == b.pwm;
+}
+
+static void SendIoCfg()
+{
+    g_ioSent = ComputeIoCfg();
+    g_ioSentValid = true;
+    g_link.SendIoConfig(g_ioSent.invert, g_ioSent.estop, g_ioSent.limit, g_ioSent.debounce, g_ioSent.pwm);
+}
+
+static bool AnyIoMapped()
+{
+    for (int sig = 0; sig < nSigs; sig++) if (InputOf(sig) >= 0) return true;
+    for (int i = 0; i < nSigsOut; i++) {
+        const OutputInfo &o = Engine->OutSigs[i];
+        if (o.active && o.OutPort == IO_PORT && o.OutPin >= 1 && o.OutPin <= 4) return true;
+    }
+    return false;
+}
+
+// ESP32 inputs -> Mach3 input signals; MPG count -> Mach3 encoder.
+static void PumpInputs()
+{
+    IoStatus io = g_link.Io();
+    if (!io.valid) {
+        if (!g_ioWarned && g_link.Connected() && GetTickCount() - g_connectTick > 3000 && AnyIoMapped()) {
+            SetMachError(MSG_FW_NO_IO);
+            g_ioWarned = true;
+        }
+        return;
+    }
+    uint8_t level = (uint8_t)(io.inputs ^ (g_ioSentValid ? g_ioSent.invert : 0));   // debounced, before inversion
+    for (int sig = 0; sig < nSigs; sig++) {
+        int in = InputOf(sig);
+        if (in < 0) continue;
+        bool on = ((level >> in) & 1) != 0;
+        Engine->InSigs[sig].Activated = on ^ Engine->InSigs[sig].Negated;
+    }
+    if (!g_mpgInit) { g_mpgLastDev = io.mpg; g_mpgInit = true; }
+    int32_t d = io.mpg - g_mpgLastDev;
+    g_mpgLastDev = io.mpg;
+    if (d > 4000 || d < -4000) d = 0;               // device restarted: never jump
+    g_mpgAccum += d;
+    for (int e = 0; e < 7; e++) {
+        Encoder &en = Engine->Encoders[e];
+        if (en.Active && en.APort == IO_PORT && en.APin == MPG_PIN_A) en.Count[0] = g_mpgAccum;
+    }
+}
+
+// Mach3 output signals and spindle speed -> ESP32 (sent on change and every 0.5 s).
+static void PumpOutputs()
+{
+    uint8_t bits = 0;
+    for (int i = 0; i < nSigsOut; i++) {
+        const OutputInfo &o = Engine->OutSigs[i];
+        if (!o.active || o.OutPort != IO_PORT || o.OutPin < 1 || o.OutPin > 4) continue;
+        if (o.Activated ^ o.Negated) bits |= (uint8_t)(1 << (o.OutPin - 1));
+    }
+    uint16_t duty = 0;
+    if (!Engine->EStop && (Engine->SpindleCW || Engine->SpindleCCW)) {
+        double r = MainPlanner->Spindle.ratio;
+        if (r < 0) r = 0;
+        if (r > 1) r = 1;
+        duty = (uint16_t)(r * 1000.0 + 0.5);
+    }
+    if (bits != g_outSent || duty != g_dutySent || GetTickCount() - g_outTick > 500) {
+        g_link.SendOutputs(bits, duty);
+        g_outSent = bits;
+        g_dutySent = duty;
+        g_outTick = GetTickCount();
+    }
+}
+
+static void FinishProbe()
+{
+    g_link.SendProbe(false, 0);
+    g_probe = PR_IDLE;
+    g_inMotion = 0;
+    g_waitGcodeIdle = 0;
+    for (int m = 0; m < EP_MAX_AXES; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
+    Engine->Sync = true;                    // Mach3 re-reads the positions
+    MainPlanner->ExternalStill = true;
+}
+
+static void FinishHome()
+{
+    MainPlanner->SoftWait &= (0xFFFFFFFFFFFFFFFFULL ^ (1ULL << EXHOME));
+    Engine->Homing = false;
+    Engine->Sync = true;
+    MainPlanner->ExternalStill = true;
+    g_home = HomeRun();
+}
+
 static void SendConfigAndSync()
 {
     uint8_t stepInv = 0, dirInv = 0;
@@ -206,6 +359,7 @@ static void SendConfigAndSync()
         if (Engine->Axis[g_cfg.axis[m]].DirNegate)  dirInv  |= (uint8_t)(1 << m);
     }
     g_link.SendConfig(stepInv, dirInv, (uint8_t)g_cfg.enableInv, EP_DEFAULT_SLICE_US);
+    SendIoCfg();
     int32_t p[EP_MAX_AXES];
     CurrentMachPos(p);
     g_link.SendSetPos(p, g_n);
@@ -223,6 +377,10 @@ static void ResetMotionState()
     }
     Engine->Jogging = false;
     MainPlanner->Jogging = false;
+    if (g_home.run) g_link.SendHomeAbort();
+    g_home = HomeRun();
+    if (g_probe != PR_IDLE) g_link.SendProbe(false, 0);
+    g_probe = PR_IDLE;
     Engine->Homing = false;
     Engine->DwellTime = 0;
     MainPlanner->SoftWait = 0;
@@ -275,6 +433,10 @@ static void OpenAndInit(const char *port)
         g_n = st.axes;
     }
     g_link.SetAxes(g_n);
+    g_mpgInit = false;
+    g_ioWarned = false;
+    g_connectTick = GetTickCount();
+    g_outSent = 0xFF;
     SendConfigAndSync();
     if (!Engine->EStop) g_link.SendEnable(true);
 
@@ -312,7 +474,8 @@ static void TryOpenLink()
 // ---------------------------------------------------------------------------------
 static void PumpGcode()
 {
-    if (AnyJog()) return;
+    if (AnyJog() || g_home.run) return;
+    if (g_probe == PR_HIT) { Engine->TrajIndex = Engine->TrajHead; return; }   // discard the rest of the G31 move
 
     if (Engine->TrajHead != Engine->TrajIndex) {
         while (Engine->TrajHead != Engine->TrajIndex) {
@@ -400,8 +563,51 @@ static void PumpJog()
     }
 }
 
+static void HandleProbeAndHome(const EspStatus &st)
+{
+    IoStatus io = g_link.Io();
+
+    // probe touched: stop feeding Mach3 slices, wait for the ESP32 to stop, report the latched position
+    if (g_probe == PR_ACTIVE && io.valid && (io.flags & EPIO_PROBE_HIT)) {
+        Engine->TrajIndex = Engine->TrajHead;
+        g_link.ClearQueue();
+        g_probe = PR_HIT;
+    }
+    if (g_probe == PR_HIT && DeviceIdle()) {
+        for (int m = 0; m < g_n; m++) Engine->Axis[g_cfg.axis[m]].DepthCount = io.probePos[m];
+        FinishProbe();
+    }
+
+    if (!g_home.run) return;
+    if (io.homeState == EP_HOME_SEEK || io.homeState == EP_HOME_BACKOFF) g_home.sawBusy = true;
+    static const char *axisNames = "XYZABC";
+    char ax = axisNames[g_home.axis];
+    if (g_home.sawBusy && io.homeState == EP_HOME_DONE && DeviceIdle() && st.valid) {
+        // the switch opened at io.homePos: that point becomes the axis reference (RefCounts)
+        int32_t p[EP_MAX_AXES];
+        for (int m = 0; m < EP_MAX_AXES; m++) p[m] = (m < g_n && m < st.axes) ? st.pos[m] : 0;
+        p[g_home.motor] = st.pos[g_home.motor] - io.homePos + Engine->RefCounts[g_home.axis];
+        g_link.SendSetPos(p, g_n);
+        Engine->Axis[g_home.axis].Index = p[g_home.motor];
+        Engine->Referenced[g_home.axis] = true;
+        SetMachError(MSG_HOME_DONE, ax);
+        FinishHome();
+    } else if (io.homeState == EP_HOME_FAIL && (g_home.sawBusy || GetTickCount() - g_home.t0 > 300)) {
+        SetMachError(MSG_HOME_FAIL, ax);
+        FinishHome();
+    } else if (!g_home.sawBusy && GetTickCount() - g_home.t0 > 2000) {
+        SetMachError(MSG_HOME_FAIL, ax);           // the ESP32 did not start homing
+        FinishHome();
+    }
+}
+
 static void HandleSequences()
 {
+    if (g_waitGcodeIdle && DeviceIdle() && g_probe == PR_ACTIVE) {
+        // G31 move ended without touching: the probe position is the end point
+        for (int m = 0; m < g_n; m++) Engine->Axis[g_cfg.axis[m]].DepthCount = Engine->Axis[g_cfg.axis[m]].Index;
+        FinishProbe();
+    }
     if (g_waitGcodeIdle && DeviceIdle()) {
         g_waitGcodeIdle = 0;
         g_inMotion = 0;
@@ -526,21 +732,29 @@ __declspec(dllexport) void Update()
         g_link.SendEstop();
         SetMachError(MSG_ACK_LOST);
     }
+    if (linkNow) PumpInputs();
     if (linkNow && (st.flags & EPF_ESTOP) && !Engine->EStop) {
         Engine->EStop = true;            // the ESP32 entered E-stop on its own
+        IoStatus io = g_link.Io();
         if (st.flags & EPF_WATCHDOG)     SetMachError(MSG_WATCHDOG);
         else if (st.flags & EPF_SEQ_ERR) SetMachError(MSG_SEQ_ERR);
+        else if ((st.flags & EPF_INPUT) && (io.flags & EPIO_ESTOP_INPUT)) SetMachError(MSG_ESTOP_INPUT);
+        else if ((st.flags & EPF_INPUT) && (io.flags & EPIO_LIMIT_TRIP))  SetMachError(MSG_LIMIT_TRIP);
         else                             SetMachError(MSG_ESTOP);
     }
+    if (linkNow) PumpOutputs();
 
     // E-stop
     if (Engine->EStop) {
         if (!g_wasEstop) { g_link.SendEstop(); ResetMotionState(); }
         g_wasEstop = true;
+        // input roles changed in Ports and Pins: the ESP32 accepts them only while stopped
+        if (linkNow) { IoCfg c = ComputeIoCfg(); if (!g_ioSentValid || !SameIoCfg(c, g_ioSent)) SendIoCfg(); }
         return;
     }
     g_wasEstop = false;
 
+    HandleProbeAndHome(st);
     PumpGcode();
     PumpJog();
     HandleSequences();
@@ -578,7 +792,7 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
     // never mix jog with a running G-code program
     if (Engine->TrajHead != Engine->TrajIndex || g_waitGcodeIdle) return;
     if (g_inMotion && !Engine->Jogging) return;
-    if (g_seq != SEQ_IDLE) return;
+    if (g_seq != SEQ_IDLE || g_home.run || g_probe != PR_IDLE) return;
     int motor = MotorOfMachAxis(axis);
     if (motor < 0) return;              // axis not mapped to the ESP32
 
@@ -645,11 +859,45 @@ __declspec(dllexport) void Purge(short flags)
     g_link.SendSetPos(p, g_n);
 }
 
-__declspec(dllexport) void Probe() {}
+// G31: arm the ESP32 probe latch, then let Mach3 run the probing move.
+__declspec(dllexport) void Probe()
+{
+    int in = InputOf(DIGITIZE);
+    if (in >= 0 && g_link.Io().valid) g_link.SendProbe(true, (uint8_t)in);
+    else SetMachError(MSG_NO_PROBE_INPUT);
+    g_probe = PR_ACTIVE;
+    MainPlanner->DoExternalProbe = true;    // Mach3 starts the G31 move
+}
 
-// No home switches (the ESP32 only has outputs): "Ref" just sets the reference position.
+// Ref/Home. With a home switch on IN1..IN4 (Ports and Pins: X/Y/Z/A Home on port 1) the
+// ESP32 seeks the switch at the Mach3 homing speed, backs off slowly and latches the exact
+// position where it opens. Without a switch, "Ref" just sets the reference position.
 __declspec(dllexport) void Home(short axis)
 {
+    int motor = (axis >= 0 && axis < 6) ? MotorOfMachAxis(axis) : -1;
+    int in = (axis >= 0 && axis < 6) ? InputOf(axis * 3 + 2) : -1;     // XHOME, YHOME, ...
+    if (motor >= 0 && in >= 0 && g_link.Io().valid && !Engine->EStop) {
+        double spu = MainPlanner->StepsPerAxis[axis];
+        double fast = MainPlanner->Velocities[axis] * MainPlanner->RefSpeed[axis] / 100.0 * spu;
+        if (fast < 0) fast = -fast;
+        if (fast > MAX_PULSE_HZ) fast = MAX_PULSE_HZ;
+        if (fast < 10) fast = 10;
+        double slow = fast / 10.0;
+        if (slow < 5) slow = 5;
+        double acc = MainPlanner->Acceleration[axis] * spu;
+        if (acc < 0) acc = -acc;
+        if (acc > 4.0e9) acc = 4.0e9;
+        int8_t dir = MainPlanner->AxisNegs[axis] ? 1 : -1;
+        g_link.SendHome((uint8_t)motor, dir, (uint8_t)in, (uint16_t)fast, (uint16_t)slow, (uint32_t)acc, 0x7FFFFFFFu);
+        g_home = HomeRun();
+        g_home.run = true;
+        g_home.axis = axis;
+        g_home.motor = motor;
+        g_home.t0 = GetTickCount();
+        Engine->Homing = true;
+        MainPlanner->ExternalStill = false;
+        return;
+    }
     if (axis >= 0 && axis < 6) {
         Engine->Referenced[axis] = true;
         Engine->Axis[axis].Index = Engine->RefCounts[axis];
@@ -660,10 +908,7 @@ __declspec(dllexport) void Home(short axis)
             g_link.SendSetPos(p, g_n);
         }
     }
-    MainPlanner->SoftWait &= (0xFFFFFFFFFFFFFFFFULL ^ (1ULL << EXHOME));
-    Engine->Homing = false;
-    Engine->Sync = true;
-    MainPlanner->ExternalStill = true;
+    FinishHome();
 }
 
 } // extern "C"

@@ -39,7 +39,7 @@ flowchart LR
 
 ## Three separate grounds
 
-Like the BSMCE04U-PP, keep three electrical "worlds" apart; only the optocouplers and the isolated converter cross between them:
+Keep three electrical "worlds" apart, as the commercial Mach3 USB boards do; only the optocouplers and the isolated converter cross between them:
 
 | Ground | Side | Connects to |
 |---|---|---|
@@ -96,7 +96,7 @@ The GPIO is high when the output is on. Two ways to connect it:
 
 **Option 1 - relay module (simplest).** A 4-channel optocoupled relay module, jumper set to *high-level trigger*, inputs IN1-IN4 of the module to GPIO 13/21/22/32, module logic VCC to the ESP32 5 V, relay coils from their own supply (JD-VCC). The relay contacts switch the VFD run input, the coolant pump contactor, etc.
 
-**Option 2 - isolated open-collector output (like the BSMCE04U-PP).**
+**Option 2 - isolated open-collector output.**
 
 | Part | Value | Where |
 |---|---|---|
@@ -114,7 +114,7 @@ For loads above 30 mA, let the optocoupler drive a ULN2003 channel or a logic-le
 
 ### Spindle speed (0-10 V) - the AVI / ACM terminals
 
-On the BSMCE04U-PP the spindle speed comes out of two terminals: **AVI** (0-10 V) and **ACM** (its ground). The ESP32 cannot output 0-10 V, so it gives a PWM on **GPIO33** and a small converter module turns it into 0-10 V. The **converter output is your AVI** and the **converter ground is your ACM**:
+On the usual Mach3 USB boards the spindle speed comes out of two terminals: **AVI** (0-10 V) and **ACM** (its ground). The ESP32 cannot output 0-10 V, so it gives a PWM on **GPIO33** and a small converter module turns it into 0-10 V. The **converter output is your AVI** and the **converter ground is your ACM**:
 
 ```mermaid
 flowchart LR

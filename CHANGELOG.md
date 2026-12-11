@@ -3,7 +3,7 @@
 Always use the DLL and the firmware **from the same version**.
 
 ## v0.6.0 - 2026-12-11
-Everything the BSMCE04U-PP class of boards does, on an ESP32, plus a faster and safer motion path. **Update the DLL and the firmware together.**
+Everything the common Mach3 USB 4-axis boards do, on an ESP32, plus a faster and safer motion path. **Update the DLL and the firmware together.**
 
 - **4 axes X Y Z A** by default (`NUM_MOTORS 4`, `Motors=4`).
 - **Inputs IN1-IN4** (GPIO 34/35/36/39), sampled every 5 us with a digital filter (`InputFilterUs`), mapped to Mach3 *Ports and Pins* on port 1 pins 1-4.

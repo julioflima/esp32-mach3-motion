@@ -1,6 +1,6 @@
 # ESP32 Motion for Mach3
 
-**An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - a drop-in alternative to the "Mach3 USB 4-axis" boards such as the Bitsensor BSMCE04U-PP (plugin `RnRMotion.dll`).**
+**An open-source Mach3 USB motion controller built on a plain ESP32 DevKit - an alternative to the closed "Mach3 USB 4-axis" boards (plugin `RnRMotion.dll`).**
 
 Mach3 plugin (Windows DLL) + ESP32 firmware, both open source, with the same features as those boards and a faster, safer motion path.
 
@@ -15,20 +15,20 @@ All versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releas
 
 ## Features
 
-| | BSMCE04U-PP (seller data) | ESP32 Motion |
-|---|---|---|
-| Axes | X, Y, Z, A | X, Y, Z, A |
-| Max step rate | 100 kHz | ~99 kHz per axis, all axes at once |
-| STEP pulse / DIR setup | not published | 5 us / >= 5 us (10 us with `TICK_HZ 100000`) |
-| Inputs | 4 optocoupled | 4 (IN1-IN4), 5 us sampling, digital filter |
-| Outputs | 4 optocoupled | 4 (OUT1-OUT4), switched off inside the interrupt on E-stop |
-| Spindle speed | 0-10 V | PWM to a 0-10 V converter, frequency configurable |
-| MPG handwheel | yes | yes, hardware quadrature counter |
-| Homing / probing | reported to Mach3 | switch edges latched by the ESP32 interrupt (no USB delay) |
-| E-stop / limits | reported to Mach3 | stop inside the ESP32 interrupt, then Mach3 is told |
-| Link watchdog | not published | 150 ms; numbered and acknowledged motion packets |
-| Motion ahead of the machine | not published | 80 ms by default (fast Feed Hold / Stop) |
-| Open source | no | yes |
+| Feature | ESP32 Motion |
+|---|---|
+| Axes | X, Y, Z, A |
+| Max step rate | ~99 kHz per axis, all axes at once |
+| STEP pulse / DIR setup | 5 us / >= 5 us (10 us with `TICK_HZ 100000`) |
+| Inputs | 4 (IN1-IN4), 5 us sampling, digital filter |
+| Outputs | 4 (OUT1-OUT4), switched off inside the interrupt on E-stop |
+| Spindle speed | PWM to a 0-10 V converter, frequency configurable |
+| MPG handwheel | yes, hardware quadrature counter |
+| Homing / probing | switch edges latched by the ESP32 interrupt (no USB delay) |
+| E-stop / limits | stop inside the ESP32 interrupt, then Mach3 is told |
+| Link watchdog | 150 ms; numbered and acknowledged motion packets |
+| Motion ahead of the machine | 80 ms by default (fast Feed Hold / Stop) |
+| Open source | yes: plugin and firmware |
 
 ## How it works
 

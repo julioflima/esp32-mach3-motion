@@ -41,23 +41,23 @@ All versions: [Releases](https://github.com/julioflima/esp32-mach3-motion/releas
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph PC["PC - Windows"]
-    M3["Mach3<br/>trajectory planner<br/>(EX_VMS: steps per 4 ms slice)"]
+    M3["Mach3<br/>trajectory planner<br/>EX_VMS: steps per 4 ms slice"]
     DLL["Esp32Motion.dll<br/>pump thread every 2 ms<br/>I/O, homing, probing, jog"]
     M3 -- "slices, signals, spindle" --> DLL
-    DLL -- "position, inputs, MPG" --> M3
+    DLL -. "position, inputs, MPG" .-> M3
   end
+  DLL <-->|"USB serial 921600<br/>CRC, ack, watchdog"| C1
   subgraph ESP["ESP32"]
     C1["Core 1<br/>USB parser, homing, MPG, outputs"]
     BUF[("buffer<br/>1024 slices")]
     C0["Core 0<br/>200 kHz pulse interrupt<br/>DDA + input filter + safety"]
     C1 --> BUF --> C0
   end
-  DLL <-->|"USB serial 921600<br/>CRC, ack, watchdog"| C1
+  SW["Switches<br/>limits, home, E-stop, probe"] --> C0
   C0 --> DRV["Stepper drivers<br/>STEP / DIR / ENABLE"]
   C0 --> OUT["OUT1-OUT4<br/>spindle PWM"]
-  SW["Switches<br/>limits, home, E-stop, probe"] --> C0
   classDef pc fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
   classDef dll fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
   classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff

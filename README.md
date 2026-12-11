@@ -1,166 +1,183 @@
-# ESP32 Motion para Mach3
+# ESP32 Motion for Mach3
 
-**Controle de 1 a 6 motores de passo pelo Mach3 usando um ESP32 barato como placa de movimento USB.**
+**Drive 1 to 6 stepper motors from Mach3 using a cheap ESP32 as a USB motion controller.**
 
-## ⬇️ Downloads (sempre a versão mais recente)
-- **Plugin Mach3:** [Esp32Motion.dll](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion.dll) → copie para `C:\Mach3\PlugIns\`
-- **Firmware ESP32 (completo, gravar em 0x0):** [Esp32Motion-firmware-completo.bin](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion-firmware-completo.bin)
-- Versões fixas (v0.3.0, …): [Releases](https://github.com/julioflima/esp32-mach3-motion/releases) · o que mudou: [CHANGELOG](CHANGELOG.md)
-- Os links acima apontam para o build mais recente da `main` (tag `latest`, atualizada a cada commit).
+## Downloads (always the newest build)
+- **Mach3 plugin:** [Esp32Motion.dll](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion.dll) - copy to `C:\Mach3\PlugIns\`
+- **ESP32 firmware (full image, flash at 0x0):** [Esp32Motion-firmware-full.bin](https://github.com/julioflima/esp32-mach3-motion/releases/download/latest/Esp32Motion-firmware-full.bin)
+- Fixed versions (v0.5.0, ...): [Releases](https://github.com/julioflima/esp32-mach3-motion/releases) - what changed: [CHANGELOG](CHANGELOG.md)
+- The links above point to the newest build of `main` (tag `latest`, updated on every commit).
 
-Este projeto substitui as placas "Mach3 USB Interface" (as que usam o plugin `RnRMotion.dll`, que aparecem no Mach3 como *RnRMotionControllerECO-V2.0*) por um **ESP32 DevKit** comum, com **código aberto** dos dois lados: o plugin do Mach3 e o firmware do ESP32.
+This project replaces the "Mach3 USB Interface" boards (the ones that use the `RnRMotion.dll` plugin and show up in Mach3 as *RnRMotionControllerECO-V2.0*) with a plain **ESP32 DevKit**, with **open source** on both sides: the Mach3 plugin and the ESP32 firmware.
 
-O ESP32 tem só as saídas que interessam: **STEP** e **DIR** para cada um dos dois motores (e um ENABLE opcional).
+The ESP32 only has the outputs that matter: **STEP** and **DIR** for each motor (plus an optional ENABLE).
 
 ---
 
-## A ideia
+## The idea
 
-O Mach3 foi feito para gerar pulsos pela porta paralela do PC. Como os PCs modernos não têm mais porta paralela (e o Windows não garante tempo real), surgiram as placas de **movimento externo**: o Mach3 calcula a trajetória e um plugin entrega essa trajetória a uma placa, que gera os pulsos com temporização de hardware.
+Mach3 was designed to generate pulses through the PC parallel port. Modern PCs no longer have one (and Windows is not real-time), so **external motion** boards appeared: Mach3 computes the trajectory and a plugin hands it to a board that generates the pulses with hardware timing.
 
-O `RnRMotion.dll` faz exatamente isso, mas com um protocolo USB fechado, que só funciona com a placa dele. Aqui fazemos a mesma coisa com um protocolo aberto e um ESP32:
+`RnRMotion.dll` does exactly that, but with a closed USB protocol that only works with its own board. This project does the same with an open protocol and an ESP32:
 
 ```
-┌──────────────── PC (Windows) ────────────────┐        ┌────────── ESP32 ──────────┐
-│                                              │        │                           │
-│  Mach3 ──► planejador de trajetória          │        │  buffer de 1024 fatias    │
-│              │  (modo externo EX_VMS:        │  USB   │          │                │
-│              │   "passos por fatia de 4 ms") │ serial │  timer 100 kHz (DDA)      │
-│              ▼                               │ 921600 │          │                │
-│  Esp32Motion.dll ──► fatias {dX, dY} ────────┼───────►│  STEP/DIR motor X ──► driver
-│        ▲                                     │        │  STEP/DIR motor Y ──► driver
-│        └──── posição real / status ◄─────────┼────────│                           │
-└──────────────────────────────────────────────┘        └───────────────────────────┘
++---------------- PC (Windows) -----------------+         +---------- ESP32 ----------+
+|                                               |         |                           |
+|  Mach3 --> trajectory planner                 |         |  buffer of 1024 slices    |
+|              |  (external mode EX_VMS:        |   USB   |          |                |
+|              |   "steps per 4 ms slice")      |  serial |  100 kHz timer (DDA)      |
+|              v                                | 921600  |          |                |
+|  Esp32Motion.dll --> slices {dX, dY, ...} ----+-------->|  STEP/DIR motor X --> driver
+|        ^                                      |         |  STEP/DIR motor Y --> driver
+|        +---- actual position / status <-------+---------|                           |
++-----------------------------------------------+         +---------------------------+
 ```
 
-1. **Mach3** interpreta o G-code e, no modo de movimento externo `EX_VMS`, divide o caminho em **fatias de 4 ms**, dizendo quantos passos cada eixo deve dar em cada fatia (já com aceleração, desaceleração e velocidade do *Motor Tuning*).
-2. O **plugin** (`Esp32Motion.dll`) lê essas fatias, arredonda para passos inteiros (guardando a fração para não perder precisão) e manda ao ESP32 em pacotes com CRC. Ele também faz o **jog** e a referência dos eixos.
-3. O **ESP32** guarda as fatias num buffer e, numa interrupção de 100 kHz, distribui os passos de cada fatia de forma uniforme (algoritmo DDA/Bresenham), gerando pulsos limpos de STEP/DIR.
-4. O ESP32 devolve a **posição real** e o espaço livre no buffer; o plugin usa isso para controle de fluxo e para atualizar os **DROs** do Mach3.
+1. **Mach3** interprets the G-code and, in the `EX_VMS` external motion mode, splits the path into **4 ms slices**, stating how many steps each axis must make in each slice (acceleration, deceleration and *Motor Tuning* speeds already applied).
+2. The **plugin** (`Esp32Motion.dll`) reads those slices, rounds them to whole steps (keeping the fraction so no precision is lost) and sends them to the ESP32 in CRC-protected packets. It also handles **jog** and axis referencing.
+3. The **ESP32** stores the slices in a buffer and, in a 100 kHz interrupt, spreads the steps of each slice evenly (DDA/Bresenham), producing clean STEP/DIR pulses.
+4. The ESP32 reports back the **actual position** and the free buffer space; the plugin uses this for flow control and to update the Mach3 **DROs**.
 
-### Por que fatias de tempo?
-É o mesmo modelo que o Mach3 usava na porta paralela, só que "empacotado": toda a matemática de trajetória continua no Mach3 (que já faz isso muito bem), e o ESP32 só precisa ser pontual. Isso deixa o firmware pequeno, previsível e fácil de auditar.
+### Why time slices?
+It is the same model Mach3 used on the parallel port, just "packaged": all the trajectory math stays in Mach3 (which already does it well), and the ESP32 only has to be punctual. This keeps the firmware small, predictable and easy to audit.
 
-### Jog com vários eixos ao mesmo tempo
-O Mach3 avisa o plugin de cada seta separadamente (`JogOn` ao apertar, `JogOff` ao soltar). O plugin trata **cada motor de forma independente**:
-- seta para cima → liga o motor do Y; com ela apertada, seta para a direita → liga também o X (movimento na diagonal);
-- soltar uma seta desacelera **só** aquele motor; o outro continua;
-- inverter o sentido com o motor andando faz ele desacelerar até parar e voltar no outro sentido;
-- cada motor tem sua própria rampa (velocidade e aceleração do *Motor Tuning*, % de jog e Shift = velocidade máxima).
+### Automatic detection
+With `Port=AUTO` (default) the plugin finds the ESP32 by itself:
+1. A background thread (Mach3 never freezes) lists the COM ports from the Windows registry, trying `LastPort` first.
+2. For each port it sends a 4-byte HELLO every 200 ms for up to 1.2 s.
+3. A port is accepted only if it answers with a STATUS_REPLY with a valid CRC, a motor count between 1 and 6 and the exact length for that count.
+4. The plugin then opens it, saves `LastPort` in the `.ini`, sends the configuration and the current DRO position, and enables the motors.
+5. If the cable is unplugged, Mach3 goes to E-stop at once; after 2 s the port is closed and the search starts again.
 
-As chamadas do Mach3 chegam uma de cada vez, mas como cada motor só "liga" ou "desliga" o seu próprio perfil, o resultado é o movimento simultâneo.
+### Multi-axis jog
+Mach3 reports each arrow key separately (`JogOn` on press, `JogOff` on release). The plugin handles **each motor independently**:
+- up arrow starts the Y motor; while held, right arrow also starts X (diagonal move);
+- releasing one arrow decelerates **only** that motor; the other keeps going;
+- reversing a motor while it moves makes it decelerate to zero and go the other way;
+- each motor has its own ramp (*Motor Tuning* speed and acceleration, jog %, Shift = full speed).
 
-### Segurança
-- **E-stop** no Mach3 → o plugin manda parar na hora e o ESP32 limpa o buffer.
-- **Watchdog no ESP32 (dentro da interrupção):** 150 ms sem nenhum pacote válido do PC → E-stop. Funciona mesmo que o programa principal do ESP32 trave.
-- **Confirmação (ack) de cada pacote:** todo pacote de movimento é numerado. Se faltar um no ESP32 → E-stop; se o PC não receber a confirmação em 150 ms → E-stop no Mach3.
-- **Sem bordas depois da falha:** em E-stop nenhum pulso novo começa e o DIR não muda; um pulso que já tinha começado apenas termina (volta ao repouso), sem passo extra. O ENABLE é desligado na própria interrupção.
-- **Troca de nível segura:** inversão de STEP/DIR/ENABLE só é aplicada com os motores desabilitados, para a mudança de nível nunca virar um passo no driver.
-- O E-stop fica **travado** até apertar RESET no Mach3.
-- O plugin mantém no máximo **0,5 s** de movimento "à frente" (0,2 s no jog), então um Stop/Reset tem latência curta.
+### Safety
+- **E-stop** in Mach3: the plugin stops at once and the ESP32 flushes its buffer.
+- **ESP32 watchdog (inside the interrupt):** 150 ms without a valid packet from the PC -> E-stop. Works even if the ESP32 main loop hangs.
+- **Acknowledge of every packet:** every motion packet is numbered. A missing one on the ESP32 -> E-stop; no acknowledge on the PC within 150 ms -> E-stop in Mach3.
+- **No edges after a failure:** in E-stop no new pulse starts and DIR does not change; a pulse already started only finishes (returns to idle), with no extra step. ENABLE is switched off inside the interrupt.
+- **Safe level changes:** STEP/DIR/ENABLE inversion is only applied while the motors are disabled, so a level change can never become a step on the driver.
+- The E-stop stays **latched** until RESET is pressed in Mach3.
+- The plugin keeps at most **0.5 s** of motion "ahead" (0.2 s while jogging), so Stop/Reset latency is short.
 
 ---
 
-## Especificações
+## Specifications
 
-| Item | Valor |
+| Item | Value |
 |---|---|
-| Motores | 1 a 6 (`NUM_MOTORS` no firmware e `Motores=` no .ini; padrão 2 = X e Y) |
-| Saídas | STEP + DIR por motor, ENABLE opcional |
-| Frequência máxima de passos | ~45 kHz por motor (limite configurado no Mach3) |
-| Largura do pulso de STEP | 10 µs |
-| Setup de DIR antes do STEP | ≥ 10 µs |
-| Ligação | USB (serial 921600 baud) |
-| Fatia de tempo | 4 ms |
-| Placa | ESP32 DevKit (ESP32-WROOM-32) |
-| Mach3 | R3.043 (32 bits) |
+| Motors | 1 to 6 (`NUM_MOTORS` in the firmware and `Motors=` in the .ini; default 2 = X and Y) |
+| Outputs | STEP + DIR per motor, optional ENABLE |
+| Max step rate | ~45 kHz per motor (limit reported to Mach3) |
+| STEP pulse width | 10 us |
+| DIR setup before STEP | >= 10 us |
+| Link | USB (serial, 921600 baud) |
+| Time slice | 4 ms |
+| Board | ESP32 DevKit (ESP32-WROOM-32) |
+| Mach3 | R3.043 (32-bit) |
 
 ---
 
-## Estrutura do repositório
+## Repository layout
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `common/` | Protocolo serial (`esp_proto.h`) e gerador de pulsos (`motion_core.h`), compartilhados entre plugin, firmware e testes |
-| `firmware/Esp32Motion/` | Programa do ESP32 (Arduino IDE) |
-| `plugin/` | Plugin do Mach3 (DLL Windows 32 bits, C++) |
-| `tools/` | Ferramenta para testar o ESP32 sem o Mach3 |
-| `tests/` | Testes automáticos do gerador de pulsos e do protocolo |
-| `.github/workflows/` | Compila a DLL automaticamente no GitHub (veja *Releases/Actions*) |
+| `common/` | Serial protocol (`esp_proto.h`) and pulse generator (`motion_core.h`), shared by plugin, firmware and tests |
+| `firmware/Esp32Motion/` | ESP32 program (Arduino IDE) |
+| `plugin/` | Mach3 plugin (32-bit Windows DLL, C++); every user-facing text is in `Messages.h` |
+| `tools/` | Tool to test the ESP32 without Mach3 |
+| `tests/` | Automatic tests of the pulse generator and protocol |
+| `.github/workflows/` | Builds the DLL and firmware on GitHub and publishes the releases |
 
 ---
 
-## Ligações do ESP32
+## ESP32 wiring
 
-| Sinal | GPIO |
+| Signal | GPIO |
 |---|---|
-| Motor X — STEP | 25 |
-| Motor X — DIR | 26 |
-| Motor Y — STEP | 18 |
-| Motor Y — DIR | 19 |
-| ENABLE (opcional, ativo em nível baixo) | 23 |
-| LED de status (aceso = habilitado, piscando = E-stop) | 2 |
+| Motor 1 (X) - STEP / DIR | 25 / 26 |
+| Motor 2 (Y) - STEP / DIR | 18 / 19 |
+| Motor 3 (Z) - STEP / DIR | 27 / 14 |
+| Motor 4 (A) - STEP / DIR | 16 / 17 (not on WROVER boards) |
+| Motor 5 (B) - STEP / DIR | 32 / 33 |
+| Motor 6 (C) - STEP / DIR | 21 / 22 |
+| ENABLE (optional, active low, shared) | 23 |
+| Status LED (on = enabled, blinking = E-stop) | 2 |
 
-Ligue o **GND do ESP32** ao GND/COM dos drivers. O ESP32 trabalha com **3,3 V**: a maioria dos drivers com entrada optoacoplada (TB6600, DM542 etc.) funciona ligando STEP+/DIR+ a 3,3 V e STEP−/DIR− aos GPIOs (ou ao contrário, conforme o driver). Se o driver exigir 5 V, use um buffer tipo 74HCT245.
+Only the first `NUM_MOTORS` motors are used. Connect the **ESP32 GND** to the GND/COM of the drivers. The ESP32 runs at **3.3 V**: most opto-isolated drivers (TB6600, DM542, etc.) work with STEP+/DIR+ on 3.3 V and STEP-/DIR- on the GPIOs (or the other way round, depending on the driver). If a driver needs 5 V, use a buffer such as a 74HCT245.
 
 ---
 
-## Como usar
+## How to use
 
-### 1. Gravar o ESP32
-1. Instale a Arduino IDE e o pacote de placas **esp32** (versão 3.x ou mais nova; testado na 4.0.0).
-2. Abra `firmware/Esp32Motion/Esp32Motion.ino`.
-3. Placa: **ESP32 Dev Module**. Grave.
+### 1. Flash the ESP32
+1. Install the Arduino IDE and the **esp32** board package (3.x or newer; built with 4.0.0).
+2. Open `firmware/Esp32Motion/Esp32Motion.ino`.
+3. Board: **ESP32 Dev Module**. Upload.
 
-### 2. Instalar o plugin
-1. Baixe `Esp32Motion.dll` em **Actions** (último build verde → *Artifacts*) ou em **Releases**.
-2. Copie para `C:\Mach3\PlugIns\`.
-3. Ligue o ESP32 na USB e abra o Mach3. Escolha **ESP32-Motion** na janela "Motion Control Hardware PlugIn sensed".
-4. **Pronto — a porta COM é detectada sozinha.** O plugin testa as portas COM em segundo plano, manda um "olá" e fica com a que responder como ESP32 (mensagem *"ESP32 conectado em COMx"* e LED do ESP32 aceso). Aperte **RESET** no Mach3 para habilitar os motores.
-   - Na primeira execução é criado `C:\Mach3\PlugIns\Esp32Motion.ini`:
+Or flash `Esp32Motion-firmware-full.bin` at address `0x0` with https://espressif.github.io/esptool-js/ (no install needed).
+
+### 2. Install the plugin
+1. Download `Esp32Motion.dll` from **Releases**.
+2. Copy it to `C:\Mach3\PlugIns\`.
+3. Plug the ESP32 into USB and start Mach3. Pick **ESP32-Motion** in the "Motion Control Hardware PlugIn sensed" window.
+4. **Done - the COM port is detected automatically** (status bar shows `ESP32: connected on COMx - N motors` and the ESP32 LED turns on). Press **RESET** in Mach3 to enable the motors.
+   - On the first run `C:\Mach3\PlugIns\Esp32Motion.ini` is created:
      ```ini
      [ESP32]
-     Idioma=EN         ; EN (padrão) ou PT - idioma das mensagens no Mach3
-     Porta=AUTO        ; ou fixe uma porta, ex.: COM5
-     UltimaPorta=COM5  ; preenchido sozinho; testada primeiro da próxima vez
+     Port=AUTO          ; or a fixed port, e.g. COM5
+     LastPort=COM5      ; filled in automatically; tried first next time
      Baud=921600
-     Motores=2
-     EixoMotor1=0      ; 0=X 1=Y 2=Z 3=A 4=B 5=C
-     EixoMotor2=1
-     EnableInvertido=1
+     Motors=2
+     Motor1Axis=0       ; 0=X 1=Y 2=Z 3=A 4=B 5=C
+     Motor2Axis=1
+     EnableInverted=1
      ```
-   - Se o Windows não mostrar uma porta COM para o ESP32, instale o driver do chip USB da placa (CP2102 ou CH340).
-   - A detecção manda um pacote curto de 4 bytes em cada porta livre. Se você tiver outro aparelho serial sensível no PC, fixe a porta (`Porta=COM5`) para não testar as outras.
-5. Configure **Motor Tuning** (passos por unidade, velocidade, aceleração) como sempre. Inversão de STEP/DIR: *Ports and Pins > Motor Outputs > Low Active*.
+   - If Windows shows no COM port for the ESP32, install the driver of the board USB chip (CP2102 or CH340).
+   - Close the Arduino IDE Serial Monitor: a COM port can only be used by one program at a time.
+   - The detection sends a short 4-byte packet to every free port. If another sensitive serial device is connected to the PC, set a fixed port (`Port=COM5`) so the others are not probed.
+5. Set up **Motor Tuning** (steps per unit, speed, acceleration) as usual. STEP/DIR inversion: *Ports and Pins > Motor Outputs > Low Active*.
 
-### Mensagens no Mach3
-Todas as mensagens vêm de um catálogo único (`plugin/Messages.h`), sem acentos, no padrão `ESP32: <o que houve> - <o que fazer>`. Inglês é o padrão; para português use `Idioma=PT` no `.ini` e aperte RESET.
+### Messages in Mach3
+Every message comes from a single catalog (`plugin/Messages.h`), in English and plain ASCII, following the pattern `ESP32: <what happened> - <what to do>`.
 
-| Situação | EN | PT |
-|---|---|---|
-| Conectou | `ESP32: connected on COM5 - 2 motors` | `ESP32: conectado em COM5 - 2 motores` |
-| Não achou | `ESP32: not found on any COM port - check the USB cable and driver` | `ESP32: nao encontrado em nenhuma porta COM - verifique o cabo USB e o driver` |
-| Cabo caiu | `ESP32: no communication - check the USB cable and COM port` | `ESP32: sem comunicacao - verifique o cabo USB e a porta COM` |
-| Watchdog | `ESP32: watchdog, PC stopped communicating - press RESET` | `ESP32: watchdog, o PC parou de comunicar - aperte RESET` |
+| Situation | Message |
+|---|---|
+| Connected | `ESP32: connected on COM5 - 2 motors` |
+| Not found | `ESP32: not found on any COM port - check the USB cable and driver` |
+| Cable lost | `ESP32: no communication - check the USB cable and COM port` |
+| Watchdog | `ESP32: watchdog, PC stopped communicating - press RESET` |
+| Lost packet | `ESP32: motion packet lost - press RESET` |
 
-### 3. Testar sem o Mach3
-Feche o Mach3 (a porta COM só pode ser usada por um programa de cada vez) e rode:
+### 3. Test without Mach3
+Close Mach3 (a COM port can only be used by one program at a time) and run:
 ```bash
 pip install pyserial
-python tools/esp32_test.py AUTO --steps 3200 -1600            # procura o ESP32 e move motor 1 e 2
+python tools/esp32_test.py AUTO --steps 3200 -1600            # finds the ESP32 and moves motors 1 and 2
 python tools/esp32_test.py COM5 --steps 3200 0 800 --speed 4000 --accel 20000
 ```
-A ferramenta faz o mesmo que o plugin (HELLO, CONFIG, ENABLE, fatias de 4 ms com rampa) e no fim confere se a posição informada pelo ESP32 bate com a pedida.
+The tool does the same as the plugin (HELLO, CONFIG, ENABLE, 4 ms slices with a ramp) and at the end checks that the position reported by the ESP32 matches the requested one.
 
 ---
+
+## Project standard
+
+- All files are **English** and **plain ASCII** (no accents or other non-ASCII characters). The build fails if any file breaks this rule.
+- Every text shown to the user lives in `plugin/Messages.h`.
+- Always use the DLL and the firmware **from the same version**.
 
 ## Status
 
-🚧 **Primeira versão, em teste.** O firmware e o protocolo têm testes automáticos; o plugin compila no GitHub Actions, mas ainda precisa ser validado numa máquina real com o Mach3. Abra uma *issue* com o que encontrar.
+**First version, under test.** The firmware and protocol have automatic tests; the plugin builds on GitHub Actions but still has to be validated on a real machine with Mach3. Please open an *issue* with what you find.
 
-Ainda não implementado: chaves de home/limite (o ESP32 só tem saídas), sonda, saídas de spindle/coolant.
+Not implemented yet: home/limit switches (the ESP32 only has outputs), probing, spindle/coolant outputs.
 
-## Créditos
+## Credits
 
-- Interface de plugin do Mach3: ArtSoft / Newfangled Solutions e o *Mach Plugin Wizard* (Edward D. Bryson).
-- Os headers do SDK usados na compilação vêm do projeto aberto **[step2mach](https://github.com/jarekkt/step2mach)** (MIT), que também serviu de referência para o modo `EX_VMS`. Eles são baixados automaticamente no build e não fazem parte deste repositório.
+- Mach3 plugin interface: ArtSoft / Newfangled Solutions and the *Mach Plugin Wizard* (Edward D. Bryson).
+- The SDK headers used in the build come from the open **[step2mach](https://github.com/jarekkt/step2mach)** project (MIT), which was also the reference for the `EX_VMS` mode. They are downloaded automatically during the build and are not part of this repository.

@@ -4,3 +4,5 @@ build/
 *.ilk
 .vs/
 plugin/sdk/
+__pycache__/
+*.pyc

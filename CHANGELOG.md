@@ -1,30 +1,32 @@
 # Changelog
 
-Use sempre a DLL e o firmware **da mesma versão**.
+Always use the DLL and the firmware **from the same version**.
 
-## v0.4.2 — 11/12/2026
-- **Padrão global de mensagens:** todos os textos que o usuário vê ficam num único catálogo (`plugin/Messages.h`), só ASCII (sem acentos), no formato `ESP32: <o que houve> - <o que fazer>`.
-- Idioma padrão **inglês** (o mesmo do Mach3); português sem acentos opcional com `Idioma=PT` no `Esp32Motion.ini`.
-- Nova ferramenta `tools/esp32_test.py` para testar o ESP32 sem o Mach3 (detecção AUTO, rampa, conferência da posição final).
-- Firmware igual ao da v0.3.0.
+## v0.5.0 - 2026-12-11
+- **Project standard: English only, plain ASCII.** Messages, configuration dialog, `.ini` keys, test tool, code comments, README and CHANGELOG are in English with no accents or other non-ASCII characters. A new `standards` build step fails if any file breaks the rule.
+- The Portuguese language option was removed; all messages come from the English catalog in `plugin/Messages.h`.
+- New `.ini` keys: `Port`, `LastPort`, `Baud`, `Motors`, `Motor1Axis` ... `Motor6Axis`, `EnableInverted` (replacing the old Portuguese keys; an old `.ini` falls back to the defaults: `Port=AUTO`, 2 motors).
+- Release file renamed: `Esp32Motion-firmware-full.bin` (full image, flash at `0x0`).
+- The build also checks that the firmware copies of the shared headers are up to date.
+- Firmware logic unchanged since v0.3.0 (protocol compatible); only comments were translated.
 
-## v0.4.1 — 11/12/2026
-- Mensagens do Mach3 e janela de configuração em português correto, com acentos (antes os acentos podiam aparecer corrompidos, ex.: "ConexÃ£o").
-- Corrigido: mensagens com parênteses fechavam o comentário G-code antes da hora na barra de status.
-- Convenção do projeto: nomes no código em inglês; tudo que o usuário lê (mensagens, README, .ini, comentários) em português.
-- Firmware igual ao da v0.3.0.
+## v0.4.2 - 2026-12-11
+- Global message catalog (`plugin/Messages.h`), ASCII only.
+- New tool `tools/esp32_test.py` to test the ESP32 without Mach3 (AUTO detection, ramp, final position check).
 
-## v0.4.0 — 11/12/2026
-- **Detecção automática do ESP32:** com `Porta=AUTO` (padrão) o plugin testa as portas COM em segundo plano (sem travar o Mach3), manda um HELLO e fica com a que responder como ESP32. A porta encontrada é guardada em `UltimaPorta=` e testada primeiro da próxima vez.
-- Cabo desligado e religado: o plugin fecha a porta e procura o ESP32 de novo sozinho (aperte RESET para sair do E-stop).
-- Firmware igual ao da v0.3.0 (protocolo compatível).
+## v0.4.1 - 2026-12-11
+- Fixed: messages containing parentheses closed the G-code comment early on the status bar.
 
-## v0.3.0 — 11/12/2026
-- **Segurança de comunicação:** watchdog de 150 ms dentro da interrupção do ESP32; pacotes de movimento numerados (faltou um → E-stop); PC exige confirmação (ack) em 150 ms; nenhuma borda de STEP/DIR depois da falha; ENABLE desligado na interrupção; E-stop travado até o RESET.
-- Inversão de níveis de STEP/DIR/ENABLE só com os motores desabilitados.
-- **Jog independente por eixo:** várias setas ao mesmo tempo (diagonal); soltar uma seta para só aquele motor; inversão com rampa.
-- **N motores (1 a 6):** `NUM_MOTORS` no firmware, `Motores=` e `EixoMotorN=` no `Esp32Motion.ini`.
-- Protocolo com ressincronização após byte corrompido.
+## v0.4.0 - 2026-12-11
+- **Automatic ESP32 detection:** with `Port=AUTO` (default) the plugin probes the COM ports in the background (Mach3 never freezes), sends a HELLO and keeps the port that answers as an ESP32. The port found is saved and tried first next time.
+- Cable unplugged and plugged back in: the plugin closes the port and searches for the ESP32 again by itself (press RESET to leave E-stop).
 
-## v0.1 — 11/12/2026
-- Primeira versão: 2 motores, modo de movimento externo EX_VMS do Mach3, protocolo serial com CRC, gerador de pulsos DDA a 100 kHz.
+## v0.3.0 - 2026-12-11
+- **Communication safety:** 150 ms watchdog inside the ESP32 interrupt; numbered motion packets (a missing one -> E-stop); the PC requires an acknowledge within 150 ms; no STEP/DIR edges after a failure; ENABLE switched off inside the interrupt; E-stop latched until RESET.
+- STEP/DIR/ENABLE level inversion only applied while the motors are disabled.
+- **Independent jog per axis:** several arrow keys at once (diagonal); releasing one arrow stops only that motor; reversal with a ramp.
+- **N motors (1 to 6):** `NUM_MOTORS` in the firmware, `Motors=` and `MotorNAxis=` in `Esp32Motion.ini`.
+- Protocol resynchronizes after a corrupted byte.
+
+## v0.1 - 2026-12-11
+- First version: 2 motors, Mach3 EX_VMS external motion mode, serial protocol with CRC, 100 kHz DDA pulse generator.

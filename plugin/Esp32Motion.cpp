@@ -1,16 +1,16 @@
-// Esp32Motion.cpp — Plugin de movimento externo para Mach3: N motores (1 a 6) via ESP32 (USB serial).
+// Esp32Motion.cpp - Mach3 external motion plugin: N motors (1 to 6) through an ESP32 (USB serial).
 //
-// Como funciona:
-//   * O Mach3 roda em modo EX_VMS: a cada fatia de tempo (ExTime = 4 ms) ele coloca em
-//     MainPlanner->Movements[] quantos passos cada eixo deve andar naquela fatia.
-//   * Este plugin lê essas fatias, converte para inteiros (guardando a fração) e manda ao
-//     ESP32 pela serial. O ESP32 gera STEP/DIR com temporização de hardware.
-//   * Jog e "Ref/Home" (sem chave de home) são gerados aqui mesmo, também como fatias.
-//   * A posição real informada pelo ESP32 alimenta os DROs do Mach3.
+// How it works:
+//   * Mach3 runs in EX_VMS mode: for every time slice (ExTime = 4 ms) it writes into
+//     MainPlanner->Movements[] how many steps each axis must move in that slice.
+//   * This plugin reads those slices, turns them into integers (keeping the fraction) and
+//     sends them to the ESP32 over serial. The ESP32 generates STEP/DIR with hardware timing.
+//   * Jog and "Ref/Home" (no home switches) are generated here as slices as well.
+//   * The actual position reported by the ESP32 feeds the Mach3 DROs.
 //
-// Baseado na interface de plugins do Mach3 (headers "MachIncludes" do Plugin Wizard
-// de Edward Bryson / ArtSoft) e no plugin aberto step2mach (MIT, jarekkt/step2mach),
-// que usa o mesmo modo EX_VMS.
+// Based on the Mach3 plugin interface ("MachIncludes" headers from the Plugin Wizard by
+// Edward Bryson / ArtSoft) and on the open step2mach plugin (MIT, jarekkt/step2mach),
+// which uses the same EX_VMS mode.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -30,14 +30,14 @@
 #include "Messages.h"
 #include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.4.2"
-#define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0,004 s
-#define MAX_PULSE_HZ  45000      // limite do ESP32: (400 ticks/2 - 1) passos por 4 ms ~ 49,7 kHz
-#define GCODE_AHEAD   125        // fatias à frente (PC + ESP32) durante G-code = 0,5 s
-#define JOG_AHEAD     50         // fatias à frente durante jog = 0,2 s (latência de parada)
+#define PLUGIN_NAME   "ESP32-Motion-v0.5.0"
+#define SLICE_S       (EP_DEFAULT_SLICE_US / 1000000.0)   // 0.004 s
+#define MAX_PULSE_HZ  45000      // ESP32 limit: (400 ticks/2 - 1) steps per 4 ms ~ 49.7 kHz
+#define GCODE_AHEAD   125        // slices ahead (PC + ESP32) during G-code = 0.5 s
+#define JOG_AHEAD     50         // slices ahead during jog = 0.2 s (stop latency)
 
 // ---------------------------------------------------------------------------------
-// Ponteiros e funções que o Mach3 entrega ao plugin
+// Pointers and functions handed to the plugin by Mach3
 // ---------------------------------------------------------------------------------
 typedef void   (_cdecl *VoidShort)(short);
 typedef int    (_cdecl *IntShort)(short);
@@ -62,16 +62,15 @@ static _CMach4View        *MachView;
 static char               *ProfileName;
 
 // ---------------------------------------------------------------------------------
-// Configuração (Esp32Motion.ini, na pasta PlugIns do Mach3)
+// Settings (Esp32Motion.ini, in the Mach3 PlugIns folder)
 // ---------------------------------------------------------------------------------
 struct Settings {
-    char  port[32]  = "AUTO";                // "AUTO" = procura o ESP32 em todas as portas COM
-    char  lastPort[32] = "";                 // última porta onde o ESP32 foi encontrado
+    char  port[32]  = "AUTO";                // "AUTO" = search all COM ports for the ESP32
+    char  lastPort[32] = "";                 // last port where the ESP32 was found
     DWORD baud      = 921600;
-    int   motors    = 2;                     // quantos motores usar (1..6)
-    int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // eixo do Mach3 de cada motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
-    int   enableInv = 1;          // ENABLE ativo em nível baixo (padrão da maioria dos drivers)
-    int   lang      = LANG_EN;    // Idioma=EN (padrão) ou PT
+    int   motors    = 2;                     // number of motors to use (1..6)
+    int   axis[EP_MAX_AXES] = { 0, 1, 2, 3, 4, 5 };  // Mach3 axis of each motor (0=X 1=Y 2=Z 3=A 4=B 5=C)
+    int   enableInv = 1;          // ENABLE active low (default for most drivers)
 };
 static Settings g_cfg;
 static char     g_iniPath[MAX_PATH];
@@ -86,39 +85,35 @@ static void LoadSettings()
     if (dot) strcpy_s(dot, g_iniPath + MAX_PATH - dot, ".ini");
 
     if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {
-        WritePrivateProfileStringA("ESP32", "Idioma", "EN", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "Porta", "AUTO", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Port", "AUTO", g_iniPath);
         WritePrivateProfileStringA("ESP32", "Baud", "921600", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "Motores", "2", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor1", "0", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor2", "1", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor3", "2", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor4", "3", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor5", "4", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EixoMotor6", "5", g_iniPath);
-        WritePrivateProfileStringA("ESP32", "EnableInvertido", "1", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motors", "2", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor1Axis", "0", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor2Axis", "1", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor3Axis", "2", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor4Axis", "3", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor5Axis", "4", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "Motor6Axis", "5", g_iniPath);
+        WritePrivateProfileStringA("ESP32", "EnableInverted", "1", g_iniPath);
     }
-    GetPrivateProfileStringA("ESP32", "Porta", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
-    GetPrivateProfileStringA("ESP32", "UltimaPorta", "", g_cfg.lastPort, sizeof(g_cfg.lastPort), g_iniPath);
+    GetPrivateProfileStringA("ESP32", "Port", "AUTO", g_cfg.port, sizeof(g_cfg.port), g_iniPath);
+    GetPrivateProfileStringA("ESP32", "LastPort", "", g_cfg.lastPort, sizeof(g_cfg.lastPort), g_iniPath);
     if (g_cfg.port[0] == 0) strcpy_s(g_cfg.port, "AUTO");
     g_cfg.baud      = GetPrivateProfileIntA("ESP32", "Baud", 921600, g_iniPath);
-    g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motores", 2, g_iniPath);
+    g_cfg.motors    = GetPrivateProfileIntA("ESP32", "Motors", 2, g_iniPath);
     if (g_cfg.motors < 1) g_cfg.motors = 1;
     if (g_cfg.motors > EP_MAX_AXES) g_cfg.motors = EP_MAX_AXES;
     for (int i = 0; i < EP_MAX_AXES; i++) {
         char key[16];
-        _snprintf_s(key, sizeof(key), _TRUNCATE, "EixoMotor%d", i + 1);
+        _snprintf_s(key, sizeof(key), _TRUNCATE, "Motor%dAxis", i + 1);
         g_cfg.axis[i] = GetPrivateProfileIntA("ESP32", key, i, g_iniPath);
         if (g_cfg.axis[i] < 0 || g_cfg.axis[i] > 5) g_cfg.axis[i] = i;
     }
-    g_cfg.enableInv = GetPrivateProfileIntA("ESP32", "EnableInvertido", 1, g_iniPath);
-    char lang[8];
-    GetPrivateProfileStringA("ESP32", "Idioma", "EN", lang, sizeof(lang), g_iniPath);
-    g_cfg.lang = (_stricmp(lang, "PT") == 0) ? LANG_PT : LANG_EN;
+    g_cfg.enableInv = GetPrivateProfileIntA("ESP32", "EnableInverted", 1, g_iniPath);
 }
 
 // ---------------------------------------------------------------------------------
-// Estado do dispositivo
+// Device state
 // ---------------------------------------------------------------------------------
 static SerialLink g_link;
 static bool   g_ready = false;
@@ -128,23 +123,23 @@ static DWORD  g_lastOpenTry = 0;
 
 static int    g_inMotion = 0;
 static int    g_waitGcodeIdle = 0;
-static int    g_n = 2;           // motores em uso = min(Motores do .ini, motores do ESP32)
-static double g_fracAcc[EP_MAX_AXES];      // passos fracionários acumulados (G-code)
+static int    g_n = 2;           // motors in use = min(Motors in .ini, motors on the ESP32)
+static double g_fracAcc[EP_MAX_AXES];      // accumulated fractional steps (G-code)
 static long long g_fracSent[EP_MAX_AXES];
 
 enum Seq { SEQ_IDLE, SEQ_WAIT_IDLE, SEQ_DWELL };
 static Seq    g_seq = SEQ_IDLE;
 static DWORD  g_dwellStart, g_dwellMs;
 
-// Jog independente por motor (perfil trapezoidal gerado no PC).
-// Cada seta do Mach3 liga o seu motor; soltar a seta desacelera só aquele motor.
-// Ex.: seta para cima + seta para a direita -> Y e X andam juntos.
+// Independent jog per motor (trapezoidal profile generated on the PC).
+// Each Mach3 arrow key starts its own motor; releasing it decelerates only that motor.
+// E.g. up arrow + right arrow -> Y and X move together.
 struct Jog {
     bool   active = false, stopping = false;
     int    machAxis = -1;
     int    sign = 1;
-    int    pendingSign = 0;      // inversão pedida durante o movimento: para e volta
-    double vmaxReq = 0;          // velocidade pedida para depois da inversão
+    int    pendingSign = 0;      // reversal requested while moving: stop, then go back
+    double vmaxReq = 0;          // speed requested for after the reversal
     double vmax = 0, acc = 0, v = 0, frac = 0;
 };
 static Jog g_jogs[EP_MAX_AXES];
@@ -156,13 +151,13 @@ static bool AnyJog()
 }
 
 // ---------------------------------------------------------------------------------
-// Textos: tudo vem do catálogo global Messages.h (ASCII, EN padrão / PT opcional)
+// Texts: everything comes from the global catalog in Messages.h (English, ASCII only)
 // ---------------------------------------------------------------------------------
-static const char *T(MsgId id) { return MESSAGES[id][g_cfg.lang]; }
+static const char *T(MsgId id) { return MESSAGES[id]; }
 
 static int MsgBox(const char *text, UINT type) { return MessageBoxA(NULL, text, PLUGIN_NAME, type); }
 
-// Mensagem na barra de status do Mach3, a partir do catálogo (com argumentos printf)
+// Message on the Mach3 status bar, from the catalog (with printf arguments)
 static void SetMachError(MsgId id, ...)
 {
     static char buf[300];
@@ -173,15 +168,15 @@ static void SetMachError(MsgId id, ...)
     OutputDebugStringA(buf);
     OutputDebugStringA("\n");
 
-    // a mensagem vai como comentário G-code "( ... )": parênteses internos
-    // fechariam o comentário antes da hora, então viram colchetes
+    // the message is sent as a G-code comment "( ... )": inner parentheses would
+    // close the comment early, so they become brackets
     for (char *c = buf; *c; c++) { if (*c == '(') *c = '['; else if (*c == ')') *c = ']'; }
-    // Code() executa uma linha MDI; só usamos com a máquina parada para não
-    // interferir num programa em execução.
+    // Code() runs an MDI line; only used while the machine is idle so it never
+    // interferes with a running program.
     bool idle = Engine && Engine->TrajHead == Engine->TrajIndex && !g_inMotion;
     if (Code && idle) {
         char c[300];
-        _snprintf_s(c, sizeof(c), _TRUNCATE, "(%s)", buf);   // comentário G-code = mensagem na barra de status
+        _snprintf_s(c, sizeof(c), _TRUNCATE, "(%s)", buf);   // G-code comment = status bar message
         Code(c);
     }
 }
@@ -235,7 +230,7 @@ static void ResetMotionState()
 
 static bool IsAuto() { return _stricmp(g_cfg.port, "AUTO") == 0; }
 
-// ---- detecção automática (thread própria, não trava o Mach3) ----
+// ---- automatic detection (own thread, never blocks Mach3) ----
 static volatile LONG g_scanBusy = 0, g_scanDone = 0;
 static char  g_scanFound[32];
 static char  g_connectedPort[32];
@@ -246,7 +241,7 @@ static DWORD WINAPI ScanThread(LPVOID)
     int n = SerialLink::ListPorts(ports, 64);
     char found[32] = "";
 
-    // tenta primeiro a última porta onde o ESP32 estava
+    // try the last known ESP32 port first
     if (g_cfg.lastPort[0] && SerialLink::Probe(g_cfg.lastPort, g_cfg.baud, 1200))
         strcpy_s(found, g_cfg.lastPort);
     for (int i = 0; i < n && !found[0]; i++) {
@@ -265,15 +260,15 @@ static void OpenAndInit(const char *port)
     g_link.SetAxes(g_n);
     if (!g_link.Open(port, g_cfg.baud)) return;
 
-    // espera o primeiro status (até 1,5 s: abrir a porta pode reiniciar o ESP32)
+    // wait for the first status (up to 1.5 s: opening the port may reset the ESP32)
     for (int i = 0; i < 150 && !g_link.Status().valid; i++) Sleep(10);
     EspStatus st = g_link.Status();
-    if (!st.valid) { g_link.Close(); return; }       // não é o ESP32 (ou não respondeu)
+    if (!st.valid) { g_link.Close(); return; }       // not the ESP32 (or no answer)
 
     strcpy_s(g_connectedPort, port);
-    if (_stricmp(port, g_cfg.lastPort) != 0) {        // lembra para conectar mais rápido
+    if (_stricmp(port, g_cfg.lastPort) != 0) {        // remember it for a faster connection
         strcpy_s(g_cfg.lastPort, port);
-        WritePrivateProfileStringA("ESP32", "UltimaPorta", port, g_iniPath);
+        WritePrivateProfileStringA("ESP32", "LastPort", port, g_iniPath);
     }
     if (st.axes >= 1 && st.axes < g_n) {
         SetMachError(MSG_MOTORS_LIMITED, st.axes, st.axes, g_cfg.motors);
@@ -290,21 +285,21 @@ static void TryOpenLink()
 {
     if (g_link.IsOpen()) return;
 
-    if (!IsAuto()) {                                  // porta fixa no .ini
+    if (!IsAuto()) {                                  // fixed port in the .ini
         if (GetTickCount() - g_lastOpenTry < 2000) return;
         g_lastOpenTry = GetTickCount();
         OpenAndInit(g_cfg.port);
         return;
     }
 
-    // AUTO: resultado de uma varredura pronta?
+    // AUTO: is a finished scan result available?
     if (InterlockedCompareExchange(&g_scanDone, 0, 1) == 1) {
         if (g_scanFound[0]) OpenAndInit(g_scanFound);
         else SetMachError(MSG_NOT_FOUND);
         g_lastOpenTry = GetTickCount();
         return;
     }
-    // senão, dispara uma nova varredura (no máximo a cada 3 s)
+    // otherwise start a new scan (at most every 3 s)
     if (g_scanBusy || GetTickCount() - g_lastOpenTry < 3000) return;
     g_lastOpenTry = GetTickCount();
     InterlockedExchange(&g_scanBusy, 1);
@@ -313,7 +308,7 @@ static void TryOpenLink()
 }
 
 // ---------------------------------------------------------------------------------
-// G-code: fatias do planejador do Mach3 -> fila serial
+// G-code: Mach3 planner slices -> serial queue
 // ---------------------------------------------------------------------------------
 static void PumpGcode()
 {
@@ -341,7 +336,7 @@ static void PumpGcode()
             g_inMotion = 1;
         }
     } else if (g_inMotion && DeviceIdle()) {
-        g_waitGcodeIdle = 1;        // programa parado no meio ou terminou
+        g_waitGcodeIdle = 1;        // program stopped midway or finished
     }
 
     if (Engine->TrajHead == Engine->TrajIndex && MainPlanner->BufferEnding && g_inMotion)
@@ -349,7 +344,7 @@ static void PumpGcode()
 }
 
 // ---------------------------------------------------------------------------------
-// Jog: perfil trapezoidal gerado em fatias
+// Jog: trapezoidal profile generated as slices
 // ---------------------------------------------------------------------------------
 static void PumpJog()
 {
@@ -365,7 +360,7 @@ static void PumpJog()
                 j.v -= j.acc * SLICE_S;
                 if (j.v <= 0) {
                     j.v = 0;
-                    if (j.pendingSign) {            // inversão: chegou a zero, volta no outro sentido
+                    if (j.pendingSign) {            // reversal: reached zero, go the other way
                         j.sign = j.pendingSign;
                         j.vmax = j.vmaxReq;
                         j.pendingSign = 0;
@@ -382,11 +377,11 @@ static void PumpJog()
             sl.d[m] = (int16_t)(n * j.sign);
             if (j.v > 0) moving = true;
         }
-        if (!moving) break;                         // todos parados: nada a enviar
+        if (!moving) break;                         // all stopped: nothing to send
         g_link.QueueSlice(sl);
     }
 
-    // motores que já desaceleraram até zero saem do jog
+    // motors that decelerated to zero leave the jog
     for (int m = 0; m < g_n; m++) {
         Jog &j = g_jogs[m];
         if (j.active && j.stopping && j.v <= 0 && !j.pendingSign) {
@@ -395,7 +390,7 @@ static void PumpJog()
         }
     }
 
-    // último motor parou e o ESP32 terminou os passos -> fim do jog para o Mach3
+    // last motor stopped and the ESP32 finished its steps -> jog is over for Mach3
     if (!AnyJog() && DeviceIdle()) {
         Engine->Jogging = false;
         MainPlanner->Jogging = false;
@@ -411,7 +406,7 @@ static void HandleSequences()
         g_waitGcodeIdle = 0;
         g_inMotion = 0;
         for (int m = 0; m < EP_MAX_AXES; m++) { g_fracAcc[m] = 0; g_fracSent[m] = 0; }
-        MainPlanner->ExternalStill = true;    // diz ao Mach3 que o movimento terminou
+        MainPlanner->ExternalStill = true;    // tell Mach3 the motion is complete
     }
 
     switch (g_seq) {
@@ -431,7 +426,7 @@ static void HandleSequences()
 }
 
 // ---------------------------------------------------------------------------------
-// Pontos de entrada do Mach3
+// Mach3 entry points
 // ---------------------------------------------------------------------------------
 extern "C" {
 
@@ -450,7 +445,7 @@ __declspec(dllexport) bool InitControl(void *oEngine, void *oSetup, void *oMainP
     MainPlanner = (_TrajectoryControl *)oMainPlanner;
     MachView    = (_CMach4View *)oView;
 
-    // Somos um controlador de movimento externo (substitui a porta paralela).
+    // We are an external motion controller (replaces the parallel port).
     MachView->m_PrinterOn       = false;
     MainPlanner->ExBufferHi     = 450;
     MainPlanner->ExTime         = SLICE_S;
@@ -502,20 +497,20 @@ __declspec(dllexport) void StopPlug()
     g_link.Close();
 }
 
-// Chamado ~10x por segundo pelo Mach3
+// Called ~10 times per second by Mach3
 __declspec(dllexport) void Update()
 {
     if (!g_ready) return;
     TryOpenLink();
 
-    // Posição real -> DROs
+    // Actual position -> DROs
     EspStatus st = g_link.Status();
     if (st.valid)
         for (int m = 0; m < g_n && m < st.axes; m++) Engine->Axis[g_cfg.axis[m]].Index = st.pos[m];
 
-    // Comunicação
+    // Communication
     bool linkNow = g_link.Connected();
-    // porta aberta mas o ESP32 sumiu (cabo desligado) há > 2 s: fecha para procurar de novo
+    // port open but the ESP32 is gone (cable unplugged) for > 2 s: close it and search again
     if (g_link.IsOpen() && !linkNow) {
         EspStatus s0 = g_link.Status();
         if (!s0.valid || GetTickCount() - s0.tick > 2000) g_link.Close();
@@ -527,12 +522,12 @@ __declspec(dllexport) void Update()
     if (linkNow && !g_linkOk) SetMachError(MSG_LINK_OK);
     g_linkOk = linkNow;
     if (linkNow && g_link.AckLost() && !Engine->EStop) {
-        Engine->EStop = true;            // pacote de movimento sem confirmação
+        Engine->EStop = true;            // motion packet not acknowledged
         g_link.SendEstop();
         SetMachError(MSG_ACK_LOST);
     }
     if (linkNow && (st.flags & EPF_ESTOP) && !Engine->EStop) {
-        Engine->EStop = true;            // ESP32 entrou em E-stop sozinho
+        Engine->EStop = true;            // the ESP32 entered E-stop on its own
         if (st.flags & EPF_WATCHDOG)     SetMachError(MSG_WATCHDOG);
         else if (st.flags & EPF_SEQ_ERR) SetMachError(MSG_SEQ_ERR);
         else                             SetMachError(MSG_ESTOP);
@@ -562,14 +557,14 @@ __declspec(dllexport) void DoDwell(double time)
     g_seq = SEQ_DWELL;
 }
 
-// Botão RESET do Mach3 (também chamado depois de mudanças de configuração)
+// Mach3 RESET button (also called after configuration changes)
 __declspec(dllexport) void Reset()
 {
     LoadSettings();
     ResetMotionState();
     if (!g_link.IsOpen()) { g_lastOpenTry = 0; TryOpenLink(); }
     if (g_link.IsOpen()) {
-        g_link.SendEstop();              // limpa buffer
+        g_link.SendEstop();              // flush the buffer
         SendConfigAndSync();
         g_link.SendEnable(true);
     }
@@ -580,14 +575,14 @@ __declspec(dllexport) void Reset()
 __declspec(dllexport) void JogOn(short axis, short dir, double speed)
 {
     if (Engine->OffLine || Engine->EStop) return;
-    // não mistura jog com G-code em execução
+    // never mix jog with a running G-code program
     if (Engine->TrajHead != Engine->TrajIndex || g_waitGcodeIdle) return;
     if (g_inMotion && !Engine->Jogging) return;
     if (g_seq != SEQ_IDLE) return;
     int motor = MotorOfMachAxis(axis);
-    if (motor < 0) return;              // eixo não ligado ao ESP32
+    if (motor < 0) return;              // axis not mapped to the ESP32
 
-    double feed = MainPlanner->Velocities[axis];          // unidades/s
+    double feed = MainPlanner->Velocities[axis];          // units/s
     if (speed != 0) feed = speed;
     else if (!(MachView->m_ShiftState && *MachView->m_ShiftState)) feed = feed * _setup->JogPercent / 100.0;
     double vmax = feed * MainPlanner->StepsPerAxis[axis];
@@ -599,13 +594,13 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
 
     Jog &j = g_jogs[motor];
     if (j.active && j.v > 0 && j.sign != sign) {
-        // ainda andando no sentido oposto: desacelera, para e inverte
+        // still moving the other way: decelerate, stop and reverse
         j.stopping = true;
         j.pendingSign = sign;
         j.vmaxReq = vmax;
         j.acc = acc;
     } else if (j.active) {
-        // já ativo no mesmo sentido (ou parado): segue/retoma
+        // already active in the same direction (or stopped): keep going/resume
         j.stopping = false;
         j.pendingSign = 0;
         j.sign = sign;
@@ -627,7 +622,7 @@ __declspec(dllexport) void JogOn(short axis, short dir, double speed)
     g_inMotion = 1;
 }
 
-// Solta a seta: só o motor desse eixo desacelera. Eixo inválido -> para todos.
+// Arrow released: only that axis motor decelerates. Invalid axis -> stop all.
 __declspec(dllexport) void JogOff(short axis)
 {
     int motor = (axis >= 0 && axis < 6) ? MotorOfMachAxis(axis) : -1;
@@ -641,7 +636,7 @@ __declspec(dllexport) void JogOff(short axis)
     }
 }
 
-// Zera contadores dos eixos marcados em flags (bit0 = X ...)
+// Zeroes the counters of the axes flagged in flags (bit0 = X ...)
 __declspec(dllexport) void Purge(short flags)
 {
     int32_t p[EP_MAX_AXES];
@@ -652,7 +647,7 @@ __declspec(dllexport) void Purge(short flags)
 
 __declspec(dllexport) void Probe() {}
 
-// Sem chaves de home (o ESP32 só tem saídas): "Ref" apenas define a posição de referência.
+// No home switches (the ESP32 only has outputs): "Ref" just sets the reference position.
 __declspec(dllexport) void Home(short axis)
 {
     if (axis >= 0 && axis < 6) {

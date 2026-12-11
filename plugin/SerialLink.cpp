@@ -19,7 +19,7 @@ SerialLink::~SerialLink()
 static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
 {
     char name[64];
-    _snprintf_s(name, sizeof(name), _TRUNCATE, "\\\\.\\%s", port);   // suporta COM10+
+    _snprintf_s(name, sizeof(name), _TRUNCATE, "\\\\.\\%s", port);   // supports COM10+
     HANDLE h = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE) return h;
     DCB dcb = {0};
@@ -30,7 +30,7 @@ static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
     dcb.Parity = NOPARITY;
     dcb.StopBits = ONESTOPBIT;
     dcb.fBinary = TRUE;
-    dcb.fDtrControl = DTR_CONTROL_DISABLE;  // não resetar o ESP32 ao abrir a porta
+    dcb.fDtrControl = DTR_CONTROL_DISABLE;  // do not reset the ESP32 when opening the port
     dcb.fRtsControl = RTS_CONTROL_DISABLE;
     dcb.fOutxCtsFlow = FALSE;
     dcb.fOutxDsrFlow = FALSE;
@@ -49,7 +49,7 @@ static HANDLE OpenComRaw(const char *port, DWORD baud, DWORD readTimeoutMs)
 bool SerialLink::Probe(const char *port, DWORD baud, DWORD timeoutMs)
 {
     HANDLE h = OpenComRaw(port, baud, 20);
-    if (h == INVALID_HANDLE_VALUE) return false;   // não existe ou está em uso
+    if (h == INVALID_HANDLE_VALUE) return false;   // missing or in use
     ep_parser p;
     ep_parser_init(&p);
     uint8_t hello[4];
@@ -57,7 +57,7 @@ bool SerialLink::Probe(const char *port, DWORD baud, DWORD timeoutMs)
     DWORD start = GetTickCount(), lastHello = 0;
     bool found = false;
     while (!found && GetTickCount() - start < timeoutMs) {
-        // reenviar a cada 200 ms: abrir a porta pode reiniciar o ESP32 (boot ~0,5 s)
+        // resend every 200 ms: opening the port may reset the ESP32 (boot ~0.5 s)
         if (lastHello == 0 || GetTickCount() - lastHello >= 200) {
             DWORD w = 0;
             WriteFile(h, hello, hn, &w, NULL);
@@ -104,7 +104,7 @@ int SerialLink::ListPorts(char ports[][32], int max)
 bool SerialLink::Open(const char *port, DWORD baud)
 {
     Close();
-    m_h = OpenComRaw(port, baud, 5);   // leitura volta em <= ~5 ms
+    m_h = OpenComRaw(port, baud, 5);   // reads return within ~5 ms
     if (m_h == INVALID_HANDLE_VALUE) return false;
 
     ep_parser_init(&m_parser);
@@ -262,8 +262,8 @@ void SerialLink::HandleRx(const uint8_t *buf, DWORD n)
             for (int a = 0; a < EP_MAX_AXES; a++)
                 m_status.pos[a] = (a < ax) ? (int32_t)ep_get32(b + EP_STATUS_HDR + 4 * a) : 0;
             m_status.tick = GetTickCount();
-            // O ESP32 responde a cada MOVE; quando o seq confirmado alcança o último
-            // enviado, o "free" informado já inclui tudo que mandamos.
+            // The ESP32 answers every MOVE; once the acknowledged seq reaches the last
+            // one sent, the reported "free" already accounts for everything we sent.
             if (m_status.lastSeq == m_seq) { m_inFlight = 0; m_ackPending = false; }
             LeaveCriticalSection(&m_cs);
         }
@@ -285,7 +285,7 @@ void SerialLink::Run()
         DWORD n = 0;
         if (ReadFile(m_h, rx, sizeof(rx), &n, NULL) && n) HandleRx(rx, n);
 
-        // Quanto podemos mandar? free informado - o que ainda está "em voo".
+        // How much can we send? reported free - what is still "in flight".
         uint8_t payload[EP_MAX_PAYLOAD];
         int len = 0;
         EnterCriticalSection(&m_cs);
@@ -306,7 +306,7 @@ void SerialLink::Run()
             }
             m_seq++;
             m_inFlight += count;
-            if (!m_ackPending) m_lastMoveTick = GetTickCount();   // mede desde o mais antigo sem ack
+            if (!m_ackPending) m_lastMoveTick = GetTickCount();   // measured from the oldest unacknowledged one
             m_ackPending = true;
         }
         LeaveCriticalSection(&m_cs);
@@ -315,7 +315,7 @@ void SerialLink::Run()
             WriteFrame(EP_MOVE, payload, (uint8_t)len);
             lastPoll = GetTickCount();
         } else if (GetTickCount() - lastPoll > 20) {
-            WriteFrame(EP_STATUS, NULL, 0);  // mantém o link vivo e atualiza posição
+            WriteFrame(EP_STATUS, NULL, 0);  // keeps the link alive and refreshes the position
             lastPoll = GetTickCount();
         }
     }

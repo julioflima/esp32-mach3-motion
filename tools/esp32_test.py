@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-esp32_test.py - testa o ESP32 sem o Mach3.
+esp32_test.py - tests the ESP32 without Mach3.
 
-Uso:
+Usage:
     pip install pyserial
     python tools/esp32_test.py COM5 --steps 3200 -1600          # motor 1 +3200, motor 2 -1600
     python tools/esp32_test.py COM5 --steps 3200 0 800 --speed 4000 --accel 20000
-    python tools/esp32_test.py AUTO --steps 1000 1000           # procura o ESP32 nas portas COM
+    python tools/esp32_test.py AUTO --steps 1000 1000           # searches the COM ports for the ESP32
 
-Faz o mesmo que o plugin: HELLO -> CONFIG -> SETPOS 0 -> ENABLE -> fatias de 4 ms
-com rampa trapezoidal -> espera terminar -> mostra a posicao final -> desabilita.
+Does the same as the plugin: HELLO -> CONFIG -> SETPOS 0 -> ENABLE -> 4 ms slices
+with a trapezoidal ramp -> waits until done -> prints the final position -> disables.
 """
 import argparse
 import struct
@@ -20,7 +20,7 @@ try:
     import serial
     import serial.tools.list_ports
 except ImportError:
-    sys.exit("Instale o pyserial:  pip install pyserial")
+    sys.exit("Install pyserial:  pip install pyserial")
 
 SYNC = 0xA5
 MOVE, STATUS, ESTOP, ENABLE, CONFIG, SETPOS, HELLO = 1, 2, 3, 4, 5, 6, 7
@@ -128,7 +128,7 @@ def find_port(baud):
 
 
 def trapezoid(steps, vmax, acc, dt):
-    """Lista de passos inteiros por fatia, perfil trapezoidal, soma exata = steps."""
+    """Integer steps per slice, trapezoidal profile, exact sum = steps."""
     n = abs(steps)
     if n == 0:
         return []
@@ -136,7 +136,7 @@ def trapezoid(steps, vmax, acc, dt):
     out, done, v, frac = [], 0, 0.0, 0.0
     while done < n:
         remaining = n - done
-        if v * v / (2 * acc) >= remaining:   # hora de frear
+        if v * v / (2 * acc) >= remaining:   # time to brake
             v = max(v - acc * dt, acc * dt)
         else:
             v = min(v + acc * dt, vmax)
@@ -149,29 +149,29 @@ def trapezoid(steps, vmax, acc, dt):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Teste do ESP32 Motion sem o Mach3")
-    ap.add_argument("port", help="porta COM (ex.: COM5, /dev/ttyUSB0) ou AUTO")
+    ap = argparse.ArgumentParser(description="ESP32 Motion test without Mach3")
+    ap.add_argument("port", help="COM port (e.g. COM5, /dev/ttyUSB0) or AUTO")
     ap.add_argument("--baud", type=int, default=921600)
-    ap.add_argument("--steps", type=int, nargs="+", default=[3200, 3200], help="passos por motor")
-    ap.add_argument("--speed", type=float, default=3200, help="passos/s (max ~45000)")
-    ap.add_argument("--accel", type=float, default=16000, help="passos/s^2")
-    ap.add_argument("--step-inv", type=int, default=0, help="mascara de inversao de STEP")
-    ap.add_argument("--dir-inv", type=int, default=0, help="mascara de inversao de DIR")
-    ap.add_argument("--en-inv", type=int, default=1, help="1 = ENABLE ativo em nivel baixo")
+    ap.add_argument("--steps", type=int, nargs="+", default=[3200, 3200], help="steps per motor")
+    ap.add_argument("--speed", type=float, default=3200, help="steps/s (max ~45000)")
+    ap.add_argument("--accel", type=float, default=16000, help="steps/s^2")
+    ap.add_argument("--step-inv", type=int, default=0, help="STEP inversion mask")
+    ap.add_argument("--dir-inv", type=int, default=0, help="DIR inversion mask")
+    ap.add_argument("--en-inv", type=int, default=1, help="1 = ENABLE active low")
     a = ap.parse_args()
 
     port = a.port
     if port.upper() == "AUTO":
-        print("Procurando o ESP32...")
+        print("Searching for the ESP32...")
         port = find_port(a.baud)
         if not port:
-            sys.exit("ESP32 nao encontrado em nenhuma porta COM.")
+            sys.exit("ESP32 not found on any COM port.")
     esp = Esp(port, a.baud)
     st = esp.hello()
     if not st:
-        sys.exit(f"Sem resposta do ESP32 em {port}.")
+        sys.exit(f"No answer from the ESP32 on {port}.")
     axes = st["axes"]
-    print(f"ESP32 em {port}: {axes} motor(es), flags={flag_names(st['flags'])}")
+    print(f"ESP32 on {port}: {axes} motor(s), flags={flag_names(st['flags'])}")
 
     steps = (a.steps + [0] * axes)[:axes]
     esp.send(ESTOP)
@@ -185,13 +185,13 @@ def main():
     nslices = max((len(p) for p in profiles), default=0)
     slices = [[p[i] if i < len(p) else 0 for p in profiles] for i in range(nslices)]
     per_pkt = (MAX_PAYLOAD - 3) // (2 * axes)
-    print(f"Enviando {nslices} fatias ({nslices * dt:.2f} s): {steps}")
+    print(f"Sending {nslices} slices ({nslices * dt:.2f} s): {steps}")
 
     i, in_flight, t0 = 0, 0, time.time()
     while i < len(slices):
         st = esp.poll(0.005)
         if st["flags"] & 0x01:
-            sys.exit(f"ESP32 entrou em E-stop ({flag_names(st['flags'])})")
+            sys.exit(f"ESP32 entered E-stop ({flag_names(st['flags'])})")
         if st["seq"] == esp.seq:
             in_flight = 0
         credit = st["free"] - in_flight
@@ -207,14 +207,14 @@ def main():
         else:
             esp.send(STATUS)
 
-    while True:                       # espera terminar (o STATUS também alimenta o watchdog)
+    while True:                       # wait until done (STATUS also feeds the watchdog)
         esp.send(STATUS)
         st = esp.poll(0.02)
         if not st["flags"] & 0x04:
             break
-    print(f"Terminou em {time.time() - t0:.2f} s. Posicao: {st['pos']}  "
-          f"(esperado {steps})  underruns={st['underruns']}  flags={flag_names(st['flags'])}")
-    print("OK" if st["pos"] == steps else "ATENCAO: posicao diferente do esperado")
+    print(f"Done in {time.time() - t0:.2f} s. Position: {st['pos']}  "
+          f"(expected {steps})  underruns={st['underruns']}  flags={flag_names(st['flags'])}")
+    print("OK" if st["pos"] == steps else "WARNING: position differs from the expected one")
     esp.send(ENABLE, b"\x00")
     esp.s.close()
 

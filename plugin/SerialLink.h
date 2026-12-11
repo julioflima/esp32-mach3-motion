@@ -1,4 +1,4 @@
-// SerialLink.h — comunicação com o ESP32 via porta COM (Win32), em thread própria.
+// SerialLink.h - communication with the ESP32 through a COM port (Win32), on its own thread.
 #pragma once
 #include <windows.h>
 #include <stdint.h>
@@ -13,9 +13,9 @@ struct EspStatus {
     uint8_t  lastSeq = 0;
     uint8_t  flags = 0;
     uint16_t underruns = 0;
-    uint8_t  axes = 0;                       // motores que o ESP32 informa ter
+    uint8_t  axes = 0;                       // motors reported by the ESP32
     int32_t  pos[EP_MAX_AXES] = {0};
-    DWORD    tick = 0;                       // GetTickCount() do último status
+    DWORD    tick = 0;                       // GetTickCount() of the last status
 };
 
 class SerialLink {
@@ -25,33 +25,33 @@ public:
 
     bool Open(const char *port, DWORD baud);
 
-    // Detecção automática: abre a porta, manda HELLO e espera um STATUS_REPLY
-    // válido (CRC ok) do firmware. Não usa a instância (pode rodar em outra thread).
+    // Automatic detection: opens the port, sends HELLO and waits for a valid
+    // STATUS_REPLY (CRC ok) from the firmware. Static (safe to run on another thread).
     static bool Probe(const char *port, DWORD baud, DWORD timeoutMs);
-    // Lista as portas COM existentes (registro do Windows), sem duplicatas.
+    // Lists the existing COM ports (Windows registry), without duplicates.
     static int ListPorts(char ports[][32], int max);
     void Close();
     bool IsOpen() const { return m_h != INVALID_HANDLE_VALUE; }
 
-    // Quantos motores mandar em cada fatia (1..6). Defina antes de enfileirar.
+    // Number of motors sent in each slice (1..6). Set before queueing.
     void SetAxes(int axes);
     int  Axes() const { return m_axes; }
 
-    // Fila de fatias (passos por fatia de tempo, por motor) a enviar ao ESP32.
+    // Queue of slices (steps per time slice, per motor) to send to the ESP32.
     void QueueSlice(const Slice &s);
     size_t Queued();
     void ClearQueue();
 
-    // Comandos imediatos (furam a fila).
+    // Immediate commands (bypass the queue).
     void SendEstop();
     void SendEnable(bool on);
     void SendConfig(uint8_t stepInv, uint8_t dirInv, uint8_t enInv, uint16_t sliceUs);
     void SendSetPos(const int32_t *pos, int axes);
 
     EspStatus Status();
-    int  DeviceBuffered();       // fatias no ESP32 (estimado, inclui as em voo)
-    bool Connected();            // recebeu status nos últimos 300 ms
-    bool AckLost();              // MOVE enviado sem confirmação há mais de EP_ACK_TIMEOUT_MS
+    int  DeviceBuffered();       // slices on the ESP32 (estimate, includes in-flight)
+    bool Connected();            // a status arrived within the last 300 ms
+    bool AckLost();              // a MOVE has been unacknowledged for more than EP_ACK_TIMEOUT_MS
 
 private:
     static DWORD WINAPI ThreadProc(LPVOID p);
@@ -62,14 +62,14 @@ private:
     HANDLE m_h = INVALID_HANDLE_VALUE;
     HANDLE m_thread = NULL;
     volatile bool m_stop = false;
-    CRITICAL_SECTION m_cs;       // protege m_q, m_status, m_inFlight
-    CRITICAL_SECTION m_wcs;      // serializa escritas na porta
+    CRITICAL_SECTION m_cs;       // guards m_q, m_status, m_inFlight
+    CRITICAL_SECTION m_wcs;      // serializes port writes
     std::deque<Slice> m_q;
     EspStatus m_status;
     ep_parser m_parser;
     int      m_axes = 2;
     uint8_t  m_seq = 0;
-    int      m_inFlight = 0;     // fatias enviadas ainda não refletidas no "free"
+    int      m_inFlight = 0;     // slices sent but not yet reflected in "free"
     bool     m_ackPending = false;
     DWORD    m_lastMoveTick = 0;
     void     ResetFlow();

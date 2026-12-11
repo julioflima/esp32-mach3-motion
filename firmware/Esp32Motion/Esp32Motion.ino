@@ -1,19 +1,19 @@
 /*
- * Esp32Motion.ino — Firmware ESP32 para o plugin Mach3 "ESP32 Motion"
- * N motores (1 a 6), saídas STEP + DIR (e ENABLE opcional), ligação USB serial.
+ * Esp32Motion.ino - ESP32 firmware for the "ESP32 Motion" Mach3 plugin
+ * N motors (1 to 6), STEP + DIR outputs (plus optional ENABLE), USB serial link.
  *
- * Placa: ESP32 DevKit (ESP32-WROOM-32)  |  Arduino IDE, pacote "esp32" 3.x ou mais novo (compilado na 4.0.0)
+ * Board: ESP32 DevKit (ESP32-WROOM-32) | Arduino IDE, "esp32" core 3.x or newer (built with 4.0.0)
  *
- * >>> Para mudar o número de motores, edite só NUM_MOTORS abaixo. <<<
- * O plugin pergunta ao ESP32 quantos motores ele tem e se ajusta sozinho
- * (e usa no máximo o que estiver em "Motores=" no Esp32Motion.ini).
+ * >>> To change the number of motors, edit NUM_MOTORS below only. <<<
+ * The plugin asks the ESP32 how many motors it has and adapts automatically
+ * (using at most the value of "Motors=" in Esp32Motion.ini).
  *
- * Segurança de comunicação:
- *  - watchdog DENTRO da interrupção: 150 ms sem quadro válido do PC -> E-stop;
- *  - cada pacote de movimento tem número de sequência: se faltar um -> E-stop;
- *  - em E-stop nenhum pulso novo começa; um pulso já iniciado só termina
- *    (volta ao nível de repouso), sem borda extra; ENABLE é desligado;
- *  - E-stop fica travado até o Mach3 mandar ENABLE (botão RESET).
+ * Communication safety:
+ *  - watchdog INSIDE the interrupt: 150 ms without a valid frame from the PC -> E-stop;
+ *  - every motion packet carries a sequence number: if one is missing -> E-stop;
+ *  - in E-stop no new pulse starts; a pulse already started only finishes
+ *    (returns to its idle level), with no extra edge; ENABLE is switched off;
+ *  - the E-stop stays latched until Mach3 sends ENABLE (RESET button).
  */
 
 #include <Arduino.h>
@@ -23,34 +23,34 @@
 #include "esp_proto.h"
 #include "motion_core.h"
 
-/* ------------ configuração ------------ */
-#define NUM_MOTORS  2          /* 1 a 6 */
+/* ------------ configuration ------------ */
+#define NUM_MOTORS  2          /* 1 to 6 */
 
-/*                        STEP  DIR      eixo sugerido no Mach3            */
+/*                        STEP  DIR      suggested Mach3 axis              */
 static const uint8_t PINS[6][2] = {
                         { 25,   26 },  /* motor 1  (X)                       */
                         { 18,   19 },  /* motor 2  (Y)                       */
                         { 27,   14 },  /* motor 3  (Z)                       */
-                        { 16,   17 },  /* motor 4  (A)  * não use em WROVER   */
+                        { 16,   17 },  /* motor 4  (A)  * not on WROVER boards */
                         { 32,   33 },  /* motor 5  (B)                       */
                         { 21,   22 },  /* motor 6  (C)                       */
 };
-#define PIN_ENABLE  23         /* comum a todos os drivers; ativo em 0 por padrão */
+#define PIN_ENABLE  23         /* shared by all drivers; active low by default */
 #define PIN_LED     2
 #define BAUD        921600
 
-/* ------------ estado ------------ */
+/* ------------ state ------------ */
 static mc_state mc;
 static ep_parser parser;
 static hw_timer_t *timer = nullptr;
 
 static volatile uint8_t stepInv = 0, dirInv = 0, enInv = 1;
-/* máscaras por banco de GPIO: [0] = GPIO0..31 (out), [1] = GPIO32..39 (out1) */
+/* masks per GPIO bank: [0] = GPIO0..31 (out), [1] = GPIO32..39 (out1) */
 static uint32_t stepBit[MC_AXES][2], dirBit[MC_AXES][2];
 
 static uint8_t lastSeq = 0;
-static bool    seqSynced = false;      /* false = aceita qualquer seq (logo após ENABLE) */
-static uint8_t estopReason = 0;        /* EPF_WATCHDOG / EPF_SEQ_ERR, fica até o ENABLE */
+static bool    seqSynced = false;      /* false = accept any seq (right after ENABLE) */
+static uint8_t estopReason = 0;        /* EPF_WATCHDOG / EPF_SEQ_ERR, kept until ENABLE */
 static uint32_t enableBit = 1UL << PIN_ENABLE;
 static uint8_t pendingFlags = 0;
 static uint32_t lastRxMs = 0, lastStatusMs = 0;
@@ -76,7 +76,7 @@ void IRAM_ATTR onTimer()
         if (dirs & (1u << a))  { set0 |= dirBit[a][0];  set1 |= dirBit[a][1]; }
         else                   { clr0 |= dirBit[a][0];  clr1 |= dirBit[a][1]; }
     }
-    /* Em E-stop o ENABLE é desligado aqui mesmo, sem esperar o loop. */
+    /* In E-stop ENABLE is switched off right here, without waiting for the loop. */
     if (mc.estop) { if (enInv) set0 |= enableBit; else clr0 |= enableBit; }
 
     GPIO.out_w1tc = clr0;
@@ -125,7 +125,7 @@ static void handleFrame()
 {
     const uint8_t *b = parser.buf;
     lastRxMs = millis();
-    mc_feed_watchdog(&mc);               /* qualquer quadro válido alimenta o watchdog */
+    mc_feed_watchdog(&mc);               /* any valid frame feeds the watchdog */
 
     switch (parser.type) {
     case EP_MOVE: {
@@ -133,11 +133,11 @@ static void handleFrame()
         uint8_t seq = b[0], n = b[1], ax = b[2];
         if (ax < 1 || ax > MC_AXES || parser.len < 3 + 2 * n * ax) break;
         if (!mc.estop && mc.enabled && seqSynced && seq != (uint8_t)(lastSeq + 1)) {
-            /* faltou um pacote de movimento: posição já não é confiável -> para tudo */
+            /* a motion packet is missing: position is no longer trusted -> stop all */
             estopReason |= EPF_SEQ_ERR;
             doEstop();
         } else if (mc_free(&mc) < n || mc.estop) {
-            pendingFlags |= EPF_OVERFLOW;    /* o plugin deve respeitar o espaço livre */
+            pendingFlags |= EPF_OVERFLOW;    /* the plugin must respect the free space */
         } else {
             for (int i = 0; i < n; i++) {
                 int16_t d[MC_AXES] = { 0 };
@@ -148,7 +148,7 @@ static void handleFrame()
             lastSeq = seq;
             seqSynced = true;
         }
-        sendStatus();                          /* resposta = confirmação + crédito */
+        sendStatus();                          /* reply = acknowledge + credit */
         break;
     }
     case EP_STATUS:
@@ -176,8 +176,8 @@ static void handleFrame()
         sendStatus();
         break;
     case EP_CONFIG:
-        /* níveis de STEP/DIR/ENABLE só mudam com os motores desabilitados,
-         * para a troca de nível nunca virar uma borda (= passo) no driver */
+        /* STEP/DIR/ENABLE levels only change while the motors are disabled,
+         * so a level change can never become an edge (= a step) on the driver */
         if (parser.len >= 5 && (!mc.enabled || mc.estop)) {
             stepInv = b[0];
             dirInv  = b[1];
@@ -220,9 +220,9 @@ void setup()
     ep_parser_init(&parser);
     applyEnable();
 
-    timer = timerBegin(1000000);                          /* base de 1 MHz */
+    timer = timerBegin(1000000);                          /* 1 MHz base */
     timerAttachInterrupt(timer, &onTimer);
-    timerAlarm(timer, 1000000UL / MC_TICK_HZ, true, 0);   /* a cada 10 us */
+    timerAlarm(timer, 1000000UL / MC_TICK_HZ, true, 0);   /* every 10 us */
 }
 
 void loop()
@@ -238,13 +238,13 @@ void loop()
 
     uint32_t now = millis();
 
-    /* E-stop disparado pelo watchdog na interrupção: mantém o pino ENABLE coerente */
+    /* E-stop raised by the watchdog in the interrupt: keep the ENABLE pin consistent */
     if (mc.estop) applyEnable();
 
-    /* status periódico (posição para os DROs do Mach3) */
+    /* periodic status (position for the Mach3 DROs) */
     if (now - lastStatusMs > 50) sendStatus();
 
-    /* LED: aceso = habilitado, piscando = E-stop */
+    /* LED: on = enabled, blinking = E-stop */
     if (mc.estop) digitalWrite(PIN_LED, (now / 200) & 1);
     else          digitalWrite(PIN_LED, mc.enabled ? HIGH : LOW);
 }

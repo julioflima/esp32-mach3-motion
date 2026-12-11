@@ -1,19 +1,19 @@
 /*
- * motion_core.h — gerador de pulsos step/dir por fatias de tempo (1 a 6 eixos).
+ * motion_core.h - time-slice step/dir pulse generator (1 to 6 axes).
  *
- * O PC manda "fatias": quantos passos cada eixo deve dar em sliceUs
- * microssegundos (padrão 1000 us = 1 kernel tick do Mach3).
- * Uma interrupção de timer a MC_TICK_HZ chama mc_tick(); dentro de cada fatia
- * os passos são distribuídos por DDA (Bresenham) centrado, de modo que:
- *   - o pulso de STEP dura exatamente 1 tick (10 us a 100 kHz);
- *   - nunca há dois passos seguidos (máx. ticksPorFatia/2 - 1 passos/fatia,
- *     ou seja 49 kHz por eixo com fatia de 1 ms);
- *   - o 1º passo da fatia ocorre >= 1 tick depois da troca de DIR e o
- *     último termina >= 1 tick antes da próxima troca (setup/hold de DIR).
- * Passos que excedem o limite da fatia são carregados para a próxima.
+ * The PC sends "slices": how many steps each axis must make in sliceUs
+ * microseconds (default 4000 us = the plugin's ExTime).
+ * A timer interrupt at MC_TICK_HZ calls mc_tick(); inside each slice the
+ * steps are spread with a centered DDA (Bresenham), so that:
+ *   - a STEP pulse lasts exactly 1 tick (10 us at 100 kHz);
+ *   - two steps are never back to back (max ticksPerSlice/2 - 1 steps per
+ *     slice, i.e. ~49.7 kHz per axis);
+ *   - the first step of a slice comes >= 1 tick after a DIR change and the
+ *     last one ends >= 1 tick before the next change (DIR setup/hold).
+ * Steps above the per-slice limit are carried over to the next slice.
  *
- * Código C puro, sem dependência de hardware: o firmware só escreve os GPIOs
- * com as máscaras devolvidas, e o teste no PC roda o mesmo código.
+ * Plain C, no hardware dependency: the firmware only writes the GPIOs with
+ * the returned masks, and the PC test runs this very same code.
  */
 #ifndef MOTION_CORE_H
 #define MOTION_CORE_H
@@ -25,34 +25,34 @@
 #define MC_ISR_ATTR
 #endif
 
-#define MC_AXES     6               /* máximo de eixos (Mach3 tem 6) */
-#define MC_RING     1024            /* fatias no buffer (1024 ms com fatia de 1 ms) */
-#define MC_TICK_HZ  100000UL        /* frequência da interrupção */
+#define MC_AXES     6               /* max axes (Mach3 has 6)        */
+#define MC_RING     1024            /* slices in the buffer (~4 s with 4 ms slices) */
+#define MC_TICK_HZ  100000UL        /* interrupt frequency        */
 
 typedef struct { int16_t d[MC_AXES]; } mc_slice;
 
 typedef struct {
     mc_slice ring[MC_RING];
-    volatile uint16_t head;          /* escrito só pelo loop principal */
-    volatile uint16_t tail;          /* escrito só pela ISR            */
+    volatile uint16_t head;          /* written by the main loop only */
+    volatile uint16_t tail;          /* written by the ISR only       */
 
-    volatile int32_t pos[MC_AXES];   /* posição real em passos         */
+    volatile int32_t pos[MC_AXES];   /* actual position in steps      */
     volatile uint8_t enabled;
     volatile uint8_t estop;
-    volatile uint8_t active;         /* executando uma fatia           */
-    volatile uint16_t underruns;     /* buffer esvaziou com fatia pendente de chegar */
-    volatile uint8_t  flushReq;      /* pedido de limpeza (feito pela ISR) */
-    volatile uint32_t wdTicks;       /* ticks desde o último quadro válido */
-    uint32_t wdLimit;                /* 0 = watchdog desligado             */
-    volatile uint8_t  wdTripped;     /* 1 = E-stop causado pelo watchdog   */
+    volatile uint8_t active;         /* a slice is running            */
+    volatile uint16_t underruns;     /* buffer ran empty while moving */
+    volatile uint8_t  flushReq;      /* flush request (done by the ISR)   */
+    volatile uint32_t wdTicks;       /* ticks since the last valid frame  */
+    uint32_t wdLimit;                /* 0 = watchdog disabled             */
+    volatile uint8_t  wdTripped;     /* 1 = E-stop caused by the watchdog */
 
     uint16_t ticksPerSlice;
     uint16_t tickInSlice;
     int16_t  cur[MC_AXES];
     int32_t  carry[MC_AXES];
     uint16_t acc[MC_AXES];
-    uint8_t  dirMask;                /* bit=1 -> sentido negativo */
-    uint8_t  axes;                   /* eixos em uso (1..MC_AXES)  */
+    uint8_t  dirMask;                /* bit=1 -> negative direction */
+    uint8_t  axes;                   /* axes in use (1..MC_AXES)     */
     uint8_t  wasRunning;
 } mc_state;
 
@@ -70,7 +70,7 @@ static inline uint16_t mc_free(const mc_state *s)
     return (uint16_t)(MC_RING - 1 - used);
 }
 
-/* Produtor (loop principal): d[] tem s->axes valores. Retorna 0 se não couber. */
+/* Producer (main loop): d[] holds s->axes values. Returns 0 if full. */
 static inline int mc_push(mc_state *s, const int16_t *d)
 {
     if (mc_free(s) == 0) return 0;
@@ -80,7 +80,7 @@ static inline int mc_push(mc_state *s, const int16_t *d)
     return 1;
 }
 
-/* Chamar a cada quadro válido recebido do PC. */
+/* Call on every valid frame received from the PC. */
 static inline void mc_feed_watchdog(mc_state *s) { s->wdTicks = 0; }
 
 static inline void mc_set_watchdog_ms(mc_state *s, uint32_t ms)
@@ -88,15 +88,15 @@ static inline void mc_set_watchdog_ms(mc_state *s, uint32_t ms)
     s->wdLimit = (uint32_t)((MC_TICK_HZ / 1000UL) * ms);
 }
 
-/* Chamada a cada tick do timer. Devolve em *stepMask os pinos STEP que
- * devem ficar em nível alto neste tick (todos os outros em baixo) e em
- * *dirMask o nível lógico de DIR (bit=1 -> negativo). */
+/* Called on every timer tick. Returns in *stepMask the STEP pins that must
+ * be active during this tick (all others inactive) and in *dirMask the
+ * logical DIR level (bit=1 -> negative). */
 static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *dirMask)
 {
     uint8_t steps = 0;
 
-    /* Watchdog dentro da própria interrupção: mesmo que o loop principal
-     * trave, nenhum pulso novo sai depois que o PC fica mudo. */
+    /* Watchdog inside the interrupt itself: even if the main loop hangs,
+     * no new pulse is started once the PC goes silent. */
     if (s->enabled && !s->estop && s->wdLimit && ++s->wdTicks > s->wdLimit) {
         s->estop = 1;
         s->flushReq = 1;
@@ -120,7 +120,7 @@ static inline MC_ISR_ATTR void mc_tick(mc_state *s, uint8_t *stepMask, uint8_t *
 
     if (!s->active) {
         if (s->head == s->tail) {
-            /* sem dados: se ainda há passos carregados, executa fatia "vazia" */
+            /* no data: if carried-over steps remain, run an "empty" slice */
             int pend = 0;
             for (int a = 0; a < s->axes; a++) pend |= (s->carry[a] != 0);
             if (!pend) {

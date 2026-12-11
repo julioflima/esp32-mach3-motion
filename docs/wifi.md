@@ -38,6 +38,7 @@ In `Esp32Motion.ini` (Mach3 `PlugIns` folder):
 |---|---|
 | `AUTO` (default) | Last port used, then every COM port, then a Wi-Fi search. USB wins when both work. |
 | `WIFI` | Wi-Fi search only (UDP broadcast on the local network). |
+| `WIFI:B2C3` | Wi-Fi, only the board with that ID. |
 | `TCP:192.168.1.50` | That address only. A name also works: `TCP:esp32-motion.local`. |
 | `COM5` | That COM port only. |
 
@@ -45,7 +46,29 @@ The PC and the ESP32 must be on the **same local network** (same router). The fi
 
 Press **RESET** in Mach3. The status line shows `ESP32: connected on TCP:192.168.1.50 - 4 motors`.
 
-## 3. Safety over Wi-Fi
+## 3. Several machines on one network: pairing
+
+Every **Mach3** has an ID, created the first time the plugin runs (computer name + 4 hex digits, e.g. `OFICINA-7A31`, key `MachId` in the `.ini`). Every **ESP32** has a board ID from its factory MAC (e.g. `B2C3`), shown on its page and in its setup network name. A board can be **paired** with one Mach3; the pairing is kept in the ESP32 flash after power off.
+
+| Situation | What the plugin does over Wi-Fi |
+|---|---|
+| This Mach3 is paired with a board (`PairedEsp=B2C3`) | connects only to that board, wherever its IP is |
+| Not paired, exactly one board is free and not paired with another Mach3 | connects to it by itself |
+| Not paired, several free boards | connects to none; the status line lists them (`ESP32: several free on Wi-Fi [B2C3 router, A41E esp32-motion]`) |
+| The board is paired with another Mach3 | the board refuses; the status line says which Mach3 owns it |
+| `Port=WIFI:B2C3` | only that board |
+
+**How to pair** (two ways, either one):
+1. **On the board page**: the list *Mach3 that connected* shows every Mach3 that tried to connect. Tap **Pair with ...**, then press the **BOOT** button on the ESP32 within 30 s. The BOOT press proves you are at the machine.
+2. **By USB**: connect that Mach3 to the ESP32 with the USB cable once. The plugin pairs the board with itself (turn this off with `PairOnUsb=0`).
+
+**How to unpair**: **Unpair** on the board page (+ BOOT within 30 s), pairing it with another Mach3 (page or USB), or holding BOOT for 3 s while powering on (this also forgets the Wi-Fi network and the machine name). On the PC side, delete the `PairedEsp=` line in the `.ini`.
+
+USB always works, paired or not: the cable already shows which PC drives which machine.
+
+**Each board has its own page**, and every page lists all the ESP32 Motion boards on the network (name, board ID, free/busy, paired Mach3) with a link to each one. Give each machine a name on its page (*Machine name*, e.g. `router`, `plasma`): its address becomes `http://router.local`. Boards left with the default name share `esp32-motion.local`: the first one keeps it, the next ones are renamed `esp32-motion-2.local` and so on by the network name service; the list on any page leads to all of them.
+
+## 4. Safety over Wi-Fi
 
 Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now and then. The link therefore uses larger margins, with the same safety rules as USB:
 
@@ -59,18 +82,18 @@ Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now an
 - Feed Hold, Stop and releasing a jog key act after the queued motion, so over Wi-Fi they react a little later (about 250 ms / 150 ms). The E-stop input and the limit switches are not affected: they act inside the ESP32 interrupt.
 - **Only one link drives the machine.** The other link can take over only while the motors are disabled or in E-stop. A second PC that connects while the machine runs gets status answers only; its commands are ignored.
 - If Wi-Fi drops while the machine runs, the watchdog stops it within 400 ms (E-stop, press RESET when the link is back).
-- Keep the machine on a **trusted network**: anyone on the same network can connect while the machine is stopped. The open setup network exists only while the ESP32 has no working Wi-Fi; to protect it too, set `AP_PASS` in the sketch (8+ characters).
+- Keep the machine on a **trusted network**. Once paired, a board accepts only its own Mach3 over Wi-Fi; an unpaired board accepts any Mach3 while it is stopped. The open setup network exists only while the ESP32 has no working Wi-Fi; to protect it too, set `AP_PASS` in the sketch (8+ characters).
 
-## Tips
+## 5. Tips
 
 - Put the router (or an access point) near the machine and use 2.4 GHz with a good signal (better than -70 dBm on the status page).
 - If Wi-Fi E-stops happen during jobs, raise `WifiBufferMs` (for example 400) or use the USB cable for long jobs.
 - Building without Wi-Fi: set `#define WIFI_ENABLE 0` at the top of the sketch.
 
-## Technical notes
+## 6. Technical notes
 
 - TCP port **5150**: the same frames as USB (see [protocol.md](protocol.md)), one client at a time, `TCP_NODELAY` on both ends, Wi-Fi power save off.
-- UDP port **5151**: the plugin broadcasts `ESP32MOTION?`; each ESP32 answers `ESP32MOTION <hostname> <firmware version>`.
+- UDP port **5151**: the plugin broadcasts `ESP32MOTION?`; each ESP32 answers `ESP32MOTION <name> <version> <board id> <free|busy> <paired Mach3 ID or ->`. The boards also ask each other every 15 s to build the list on their pages.
 - Fixed address: **http://esp32-motion.local** (mDNS, service `_esp32motion._tcp`), the same on every board. The setup network name ends with the last 4 hex digits of the chip's factory MAC (`ESP32-Motion-XXXX`): fixed for each board, different between boards, so two machines never share a setup network. With two ESP32 Motion boards on the same Wi-Fi, use their IP addresses (`Port=TCP:192.168.x.x`) instead of the name.
 - The link that sent the last accepted `HELLO` is the active one; the watchdog length follows it.
 - Wi-Fi runs on CPU core 0 and the pulse interrupt on core 1, so Wi-Fi never delays a pulse. Wi-Fi transmits at 15 dBm to keep current peaks low.

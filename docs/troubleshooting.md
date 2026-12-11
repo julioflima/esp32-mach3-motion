@@ -8,6 +8,10 @@
 |---|---|---|
 | `ESP32: not found on USB or Wi-Fi - check the USB cable, driver or Wi-Fi setup` | no port answered | check the cable; install the CP2102 or CH340 driver; close the Arduino Serial Monitor; for Wi-Fi see [wifi.md](wifi.md) |
 | `ESP32: not found on the Wi-Fi network - check that the PC and the ESP32 are on the same network` | `Port=WIFI` and no answer to the search | same router; allow Mach3 in the Windows firewall (private network); or set `Port=TCP:<address>` |
+| `ESP32: several free on Wi-Fi [...] - pair one on its page or by USB, or set Port=WIFI:<id>` | more than one unpaired board answered | pair the right one ([wifi.md](wifi.md)) |
+| `ESP32: board B2C3 is paired with Mach3 X - pair it with this Mach3 on its page or by USB` | that board belongs to another Mach3 | pair it with this Mach3 if it should be yours |
+| `ESP32: board B2C3 not found on Wi-Fi - is it on and on the same network?` | the paired board did not answer | power, Wi-Fi signal, same router; or delete `PairedEsp=` |
+| `ESP32: found on Wi-Fi, but busy or paired with another Mach3 - pair it on its page or by USB` | no board is free for this Mach3 | pair a board with this Mach3 |
 | `ESP32: no communication - check the USB cable or the Wi-Fi signal` | no status for 300 ms (USB) / 800 ms (Wi-Fi) | cable, USB port, hub; the plugin searches again by itself after 2 s |
 | `ESP32: motion packet not acknowledged - E-stop` | a MOVE without answer for 150 ms | USB link unreliable: other cable or port, no hub, ferrite, keep it away from motor cables |
 | `ESP32: motion packet lost - press RESET` | the ESP32 saw a sequence gap | same as above |

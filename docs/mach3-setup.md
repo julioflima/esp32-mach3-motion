@@ -19,7 +19,7 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Port` | `AUTO` | `AUTO` = every COM port, then a Wi-Fi search; `WIFI` = Wi-Fi search only; or fixed: `COM5`, `TCP:192.168.1.50` |
+| `Port` | `AUTO` | `AUTO` = every COM port, then a Wi-Fi search; `WIFI` = Wi-Fi search only; `WIFI:B2C3` = that board; or fixed: `COM5`, `TCP:192.168.1.50` |
 | `LastPort` | - | filled in automatically, tried first next time |
 | `Baud` | `921600` | serial speed (must match the firmware) |
 | `Motors` | `4` | motors used: 1-4 (the plugin uses at most what the ESP32 reports) |
@@ -30,6 +30,9 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 | `SliceMs` * | `4` | Mach3 time slice: `1`, `2` or `4` ms. Shorter = finer path, more USB traffic |
 | `BufferMs` | `80` | motion kept ahead of the machine during G-code (= Feed Hold / Stop delay) |
 | `JogBufferMs` | `40` | the same while jogging (coasting after a key is released) |
+| `MachId` | created once | ID of this Mach3 for pairing (computer name + 4 hex digits) |
+| `PairedEsp` | - | board ID of the paired ESP32, filled in automatically |
+| `PairOnUsb` | `1` | `1` = connecting an ESP32 by USB pairs it with this Mach3 |
 | `WifiBufferMs` | `250` | `BufferMs` used when the link is Wi-Fi ([wifi.md](wifi.md)) |
 | `WifiJogBufferMs` | `150` | `JogBufferMs` used when the link is Wi-Fi |
 | `MaxStepRate` * | `95000` | steps/s per axis reported to Mach3 (limit for Motor Tuning) |

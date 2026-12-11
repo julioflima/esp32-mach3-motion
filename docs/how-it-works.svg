@@ -39,7 +39,7 @@
 <rect x="60" y="655" width="560" height="100" rx="12" fill="#111827" stroke="#14b8a6" stroke-width="2.5"/>
 <circle cx="60" cy="683" r="20" fill="#14b8a6" stroke="#0d1117" stroke-width="3"/>
 <text x="60" y="689" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">4</text>
-<text x="94" y="689" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Core 1 receives</text>
+<text x="94" y="689" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">ESP32 receives</text>
 <text x="94" y="717" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">Checks the CRC and the packet order, then puts</text>
 <text x="94" y="739" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">the slices in a queue (up to 1024 slices).</text>
 <line x1="340" y1="755" x2="340" y2="775" stroke="#f59e0b" stroke-width="4"/>
@@ -47,7 +47,7 @@
 <rect x="60" y="785" width="560" height="180" rx="12" fill="#111827" stroke="#14b8a6" stroke-width="2.5"/>
 <circle cx="60" cy="813" r="20" fill="#14b8a6" stroke="#0d1117" stroke-width="3"/>
 <text x="60" y="819" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">5</text>
-<text x="94" y="819" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Core 0 makes the pulses</text>
+<text x="94" y="819" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="start">Pulse interrupt (own core)</text>
 <text x="94" y="847" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">200,000 times per second it spreads each slice's</text>
 <text x="94" y="869" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#cbd5e1" text-anchor="start">steps evenly in time:</text>
 <text x="104" y="899" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#5eead4" text-anchor="end">STEP</text>

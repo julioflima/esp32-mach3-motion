@@ -6,13 +6,8 @@
 
 | Message | Cause | What to do |
 |---|---|---|
-| `ESP32: not found on USB or Wi-Fi - check the USB cable, driver or Wi-Fi setup` | no port answered | check the cable; install the CP2102 or CH340 driver; close the Arduino Serial Monitor; for Wi-Fi see [wifi.md](wifi.md) |
-| `ESP32: not found on the Wi-Fi network - check that the PC and the ESP32 are on the same network` | `Port=WIFI` and no answer to the search | same router; allow Mach3 in the Windows firewall (private network); or set `Port=TCP:<address>` |
-| `ESP32: several free on Wi-Fi [...] - pair one on its page or by USB, or set Port=WIFI:<id>` | more than one unpaired board answered | pair the right one ([wifi.md](wifi.md)) |
-| `ESP32: board B2C3 is paired with Mach3 X - pair it with this Mach3 on its page or by USB` | that board belongs to another Mach3 | pair it with this Mach3 if it should be yours |
-| `ESP32: board B2C3 not found on Wi-Fi - is it on and on the same network?` | the paired board did not answer | power, Wi-Fi signal, same router; or delete `PairedEsp=` |
-| `ESP32: found on Wi-Fi, but busy or paired with another Mach3 - pair it on its page or by USB` | no board is free for this Mach3 | pair a board with this Mach3 |
-| `ESP32: pairing changed on the board - machine stopped (E-stop)` | the board was unpaired or paired with another Mach3 while this one drove it | pair it back (page + BOOT, or USB), then RESET |
+| `ESP32: not found on USB or Wi-Fi - check the USB cable and driver, or join the ESP32-Motion network with the PC` | no port answered | check the cable; install the CP2102 or CH340 driver; close the Arduino Serial Monitor; for Wi-Fi join `ESP32-Motion-XXXX` ([wifi.md](wifi.md)) |
+| `ESP32: not found on Wi-Fi - join the ESP32-Motion-XXXX network with the PC (password esp32motion)` | `Port=WIFI` and no answer | the PC Wi-Fi must be joined to `ESP32-Motion-XXXX`; check that the ESP32 is powered (its network is visible); open http://192.168.4.1 to test |
 | `ESP32: no communication - check the USB cable or the Wi-Fi signal` | no status for 300 ms (USB) / 800 ms (Wi-Fi) | cable, USB port, hub; the plugin searches again by itself after 2 s |
 | `ESP32: motion packet not acknowledged - E-stop` | a MOVE without answer for 150 ms | USB link unreliable: other cable or port, no hub, ferrite, keep it away from motor cables |
 | `ESP32: motion packet lost - press RESET` | the ESP32 saw a sequence gap | same as above |
@@ -31,14 +26,6 @@ Open the Arduino *Serial Monitor* at 921600 baud and read the first line of the 
 - `Interrupt wdt timeout on CPU0` / `Core 0 was running in ISR context`: firmware 0.7.0-0.7.2 (pulse interrupt and Wi-Fi on the same core). **Flash 0.7.3 or newer.**
 - `Brownout detector was triggered`: the supply voltage drops when Wi-Fi starts. Use a short good USB cable or a 5 V supply, and add a 470-1000 uF capacitor between 5 V and GND.
 - Since 0.7.3 the ESP32 starts **without Wi-Fi** after such a restart, so it keeps working over USB. Power it off and on to try Wi-Fi again.
-
-## The setup page does not open (192.168.4.1 shows nothing)
-
-The setup network has no internet, so the phone may send the page to mobile data instead.
-
-- Firmware 0.8.1 or newer: the page opens by itself after joining `ESP32-Motion-XXXX` ("Sign in to network" notice). Tap the notice.
-- If the phone says "no internet", choose **Stay connected** / **Use this network anyway**, or turn mobile data off for a moment, then open http://192.168.4.1.
-- Use `http://`, not `https://`.
 
 ## A motor misbehaves (vibrates, loses steps, goes the wrong way)
 

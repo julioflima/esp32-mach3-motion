@@ -2,20 +2,11 @@
 
 Always use the DLL and the firmware **from the same version**.
 
-## v0.8.1 - 2026-12-11
-Firmware only (the 0.8 DLL stays).
-- **Captive portal on the setup network**: after joining `ESP32-Motion-XXXX` the phone opens the setup page by itself. Before, phones that saw "no internet" sent http://192.168.4.1 to mobile data and the page stayed blank.
-
-## v0.8.0 - 2026-12-11
+## v0.8.2 - 2026-12-13
 **New DLL: install the DLL and flash the firmware of this version.**
-- **Pairing between Mach3 and ESP32**, for several machines on one network. Boards are named `ESP32-Motion-XXXX` (end of the board MAC); each Mach3 gets an ID `<PC name>-XXXX` (end of the PC MAC, `MachId`) and a display name (`MachName`). Pair on the board page (confirmed with the BOOT button of that board within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
-- Pairing can change while the machine runs; if the Mach3 driving it loses the pairing, the machine stops (E-stop, new message).
-- Wi-Fi selection: the paired board; else the only free unpaired board; several candidates -> no automatic connection and a message listing them; `Port=WIFI:<board id>` picks one.
-- **New board page with two tabs**: *Wi-Fi* (first while the board has no network) and *Machines* (every board on the network; open one to pair, unpair or rename it, also another board). First setup: Wi-Fi -> pair with a Mach3 -> done, with the phone kept connected. The page is built into the firmware (`web_page.h`).
-- Machine name setting (`http://<name>.local`), changeable without restart.
-- Protocol: `HELLO` carries the Mach3 ID, name and profile; new `PAIR` (USB only) and `INFO` frames; `EPIO_DENIED` and `EPIO_PAIR_CHANGED` flags; longer discovery reply; HTTP API `/api/state`, `/api/pair`, `/api/name`, `/api/wifi`.
-- BOOT 3 s at power on also clears the pairing and the machine name.
-- `PLUGIN_NAME` now carries only `0.MINOR` (`ESP32-Motion-v0.8`).
+- **Simple ad hoc Wi-Fi**: the ESP32 creates its own network `ESP32-Motion-XXXX` (password `esp32motion`, `AP_PASS`); the PC joins it and the plugin connects to `192.168.4.1` (search first, then that address directly). No router, no setup page. Status page at http://192.168.4.1.
+- The setup page for a router, several machines and pairing moved to the **v0.9 preview** (branch `v0.9`). The releases v0.8.0 and v0.8.1 contained that preview; use v0.9.0 instead.
+- Docs: laser power with the PWM output (GPIO33) - wiring and Mach3 setup.
 
 ## v0.7.3 - 2026-12-11
 - **Fix: ESP32 restarting in a loop with Wi-Fi (0.7.0-0.7.2).** The 200 kHz pulse interrupt shared CPU core 0 with Wi-Fi and tripped the interrupt watchdog. The pulse interrupt now runs on core 1; Wi-Fi keeps core 0.

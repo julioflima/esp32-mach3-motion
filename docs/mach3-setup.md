@@ -19,7 +19,7 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Port` | `AUTO` | `AUTO` = every COM port, then a Wi-Fi search; `WIFI` = Wi-Fi search only; `WIFI:B2C3` = that board; or fixed: `COM5`, `TCP:192.168.1.50` |
+| `Port` | `AUTO` | `AUTO` = every COM port, then the ESP32 Wi-Fi network; `WIFI` = Wi-Fi only; or fixed: `COM5`, `TCP:192.168.4.1` |
 | `LastPort` | - | filled in automatically, tried first next time |
 | `Baud` | `921600` | serial speed (must match the firmware) |
 | `Motors` | `4` | motors used: 1-4 (the plugin uses at most what the ESP32 reports) |
@@ -30,10 +30,6 @@ Created on the first run as `C:\Mach3\PlugIns\Esp32Motion.ini`. After editing, p
 | `SliceMs` * | `4` | Mach3 time slice: `1`, `2` or `4` ms. Shorter = finer path, more USB traffic |
 | `BufferMs` | `80` | motion kept ahead of the machine during G-code (= Feed Hold / Stop delay) |
 | `JogBufferMs` | `40` | the same while jogging (coasting after a key is released) |
-| `MachId` | created once | ID of this Mach3 for pairing: computer name + end of the PC MAC, e.g. `OFICINA-7A31` |
-| `MachName` | computer name | name of this Mach3 shown on the board pages (one word) |
-| `PairedEsp` | - | board ID of the paired ESP32, filled in automatically |
-| `PairOnUsb` | `1` | `1` = connecting an ESP32 by USB pairs it with this Mach3 |
 | `WifiBufferMs` | `250` | `BufferMs` used when the link is Wi-Fi ([wifi.md](wifi.md)) |
 | `WifiJogBufferMs` | `150` | `JogBufferMs` used when the link is Wi-Fi |
 | `MaxStepRate` * | `95000` | steps/s per axis reported to Mach3 (limit for Motor Tuning) |
@@ -90,6 +86,16 @@ Mach3 also sees every input through the normal signals and LEDs.
 *Config > Ports and Pins > Output Signals*: enable **Output #1** on port 1 pin 1 (OUT1), Output #2 on pin 2, and so on.
 
 *Config > Spindle Pulleys*: set the max speed the VFD reaches at 10 V. An `S` value of half the max gives 50 % PWM, i.e. 5 V.
+
+### Laser
+
+Wire the laser as in [hardware.md](hardware.md#laser-power-pwm), then in Mach3:
+
+- Spindle Setup: tick *Use Spindle Motor Output* and *PWM Control* (as above). *Relay Control*: M3 = Output #1 if the laser has an enable input.
+- *Config > Spindle Pulleys*: max speed **1000** (min 0). Then `S1000` = 100 % power, `S500` = 50 %, `S0` = off. Untick the spindle-speed feedback options.
+- Turn the laser on and off with **M3** / **M5**: Mach3 finishes the queued motion before it runs them, so the laser switches at the right place.
+- An `S` change inside a run of G1 moves (power changes while moving) takes effect when Mach3 reads the line, up to `BufferMs` (80 ms) before the machine gets there. For engraving with many power changes, lower `BufferMs` (e.g. 30) or use M3/M5 between segments.
+- `SpindlePwmHz` = the frequency your laser expects (50-20000 Hz).
 
 ## 6. Homing
 

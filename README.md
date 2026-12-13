@@ -23,11 +23,11 @@ An open alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion
 
 ## Highlights
 
-- **USB and Wi-Fi** - plug in the cable, or let the machine join your Wi-Fi; the plugin finds the ESP32 by itself on either link.
+- **USB and Wi-Fi** - plug in the cable, or join the ESP32's own Wi-Fi network with the PC; the plugin finds the ESP32 by itself on either link.
 - **No port to choose** - the COM port (or the Wi-Fi address) is detected automatically.
 - **Safety inside the ESP32** - E-stop, limit switches and a lost link stop the pulses in microseconds, without waiting for the PC.
 - **4 axes, ~99 kHz per axis** on all axes at once, clean evenly spaced pulses.
-- **Everything a Mach3 USB board does** - 4 inputs, 4 outputs, spindle speed (0-10 V), MPG handwheel, homing, probing (G31).
+- **Everything a Mach3 USB board does** - 4 inputs, 4 outputs, spindle speed (0-10 V) or laser power (PWM), MPG handwheel, homing, probing (G31).
 - **Cheap and repairable** - any ESP32 DevKit, flashed with the Arduino IDE; all code is open.
 
 ## Start here
@@ -62,22 +62,22 @@ How to use it, in five steps:
 
 ## Wi-Fi connection
 
-The ESP32 can also talk to Mach3 **over Wi-Fi**, as a second link next to USB: the machine can be across the room from the PC with no cable at all.
+The ESP32 can also talk to Mach3 **over Wi-Fi**, as a second link next to USB. In this version it is **ad hoc**: the ESP32 creates its own Wi-Fi network and the PC joins it. No router, no setup.
 
-1. **Put the ESP32 on your network (once)** - power it; it opens the setup network `ESP32-Motion-XXXX` (no password). Join it with your phone, open **http://192.168.4.1**, type your Wi-Fi name and password, press *Save and restart*. Once the ESP32 is on your Wi-Fi the setup network turns off.
-2. **Connect Mach3** - with `Port=AUTO` (the default) the plugin tries USB first and then searches the Wi-Fi network by itself. Press **RESET** in Mach3; the status line shows `ESP32: connected on TCP:192.168.x.x`.
-3. **Check it** - the ESP32 status page (`http://esp32-motion.local`) shows the Wi-Fi signal, which link drives the machine and the motor state.
+1. **Power the ESP32** - it creates the network `ESP32-Motion-XXXX` (password `esp32motion`).
+2. **Join it with the PC** - Wi-Fi icon > `ESP32-Motion-XXXX` > Connect ("No internet" is expected).
+3. **Connect Mach3** - with `Port=AUTO` (the default) the plugin tries USB first and then the ESP32 network by itself. Press **RESET** in Mach3; the status line shows `ESP32: connected on TCP:192.168.4.1`. The status page is at **http://192.168.4.1**.
 
 | | USB | Wi-Fi |
 |---|---|---|
-| Setup | plug the cable | once, from the phone |
-| Found automatically | yes | yes (same local network) |
+| Setup | plug the cable | join the `ESP32-Motion-XXXX` network |
+| Found automatically | yes | yes |
 | Stops if the link is lost | after 150 ms | after 400 ms |
 | Feed Hold / Stop reaction | ~80 ms | ~250 ms |
 
-**Several machines on the same network?** Each ESP32 has a name like `ESP32-Motion-B2C3` and each Mach3 an ID like `OFICINA-7A31`. Pair them once, on the board page (**Machines** tab, then press BOOT on the board) or by connecting that Mach3 by USB; from then on each Mach3 talks only to its own machine, even after power off. Every board page shows all the machines on the network and can pair any of them.
-
 Only one link drives the machine at a time; the other can take over only while the motors are stopped. Full guide: **[docs/wifi.md](docs/wifi.md)**.
+
+> **Coming in v0.9 (preview, branch [`v0.9`](https://github.com/julioflima/esp32-mach3-motion/tree/v0.9))**: the ESP32 joins your router, several machines and several Mach3 on one network, pairing, and a board page with *Wi-Fi* and *Machines* tabs.
 
 ## Downloads
 
@@ -98,7 +98,7 @@ The same files are in the `bin/` folder of the [project ZIP](https://github.com/
 | STEP pulse / DIR setup | 5 us / >= 5 us (10 us with `TICK_HZ 100000`) |
 | Inputs | 4 (IN1-IN4), 5 us sampling, digital filter |
 | Outputs | 4 (OUT1-OUT4), switched off inside the interrupt on E-stop |
-| Spindle speed | PWM to a 0-10 V converter, frequency configurable |
+| Spindle speed / laser power | PWM on GPIO33 (50-20000 Hz): to a 0-10 V converter for a spindle, or straight to a laser driver |
 | MPG handwheel | yes, hardware quadrature counter |
 | Homing / probing | switch edges latched by the ESP32 interrupt (no USB delay) |
 | E-stop / limits | stop inside the ESP32 interrupt, then Mach3 is told |
@@ -188,7 +188,10 @@ Any driver with STEP/DIR inputs (TB6600, DM542, DM556, servo drivers in pulse mo
 About 99 kHz per axis, on all axes at the same time.
 
 **Can Mach3 control the ESP32 over Wi-Fi?**
-Yes, as a second link next to USB. The ESP32 joins your network from a setup page on the phone and the plugin finds it automatically. Wi-Fi uses larger safety margins (400 ms watchdog); see [docs/wifi.md](docs/wifi.md).
+Yes, as a second link next to USB. The ESP32 creates its own Wi-Fi network, the PC joins it and the plugin finds the board automatically. Wi-Fi uses larger safety margins (400 ms watchdog); see [docs/wifi.md](docs/wifi.md).
+
+**Can it control a laser?**
+Yes. GPIO33 gives a PWM (50-20000 Hz) whose duty follows the Mach3 spindle speed: wire it to the laser driver PWM input and set the spindle max speed to 1000 in Mach3. See [laser wiring](docs/hardware.md#laser-power-pwm) and [Mach3 setup](docs/mach3-setup.md#laser).
 
 **Does it work with Mach4 or GRBL senders?**
 No. This project is a Mach3 plugin. Mach4 and GRBL use different interfaces.

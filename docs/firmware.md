@@ -32,7 +32,7 @@ Flash use is about 24 %, RAM about 11 %.
 | `PWM_BITS` | `10` | spindle PWM resolution |
 | `BAUD` | `921600` | must match `Baud=` in the `.ini` |
 | `WIFI_ENABLE` | `1` | `0` builds without Wi-Fi ([wifi.md](wifi.md)) |
-| `AP_PASS` | `""` (open) | password of the Wi-Fi setup network (8+ characters); the setup network is off once the ESP32 is on your Wi-Fi |
+| `AP_PASS` | `esp32motion` | password of the ESP32 Wi-Fi network `ESP32-Motion-XXXX` (8+ characters) |
 
 ## Architecture
 

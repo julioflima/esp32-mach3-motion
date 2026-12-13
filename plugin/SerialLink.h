@@ -19,7 +19,7 @@ struct EspStatus {
     DWORD    tick = 0;                       // GetTickCount() of the last status
 };
 
-// Board identity (EP_INFO, firmware >= 0.8.0)
+// Board identity (EP_INFO, firmware >= 0.9.0)
 struct EspInfo {
     bool valid = false;
     char chip[8] = "";            // board ID, e.g. "B2C3"

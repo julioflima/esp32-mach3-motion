@@ -30,7 +30,7 @@ enum {
     EP_CONFIG = 0x05,  /* u8 stepInv, u8 dirInv, u8 enInv, u16 sliceUs                     */
     EP_SETPOS = 0x06,  /* u8 N, N x i32: sets the position counters (e.g. after homing)  */
     EP_HELLO  = 0x07,  /* handshake, the ESP32 answers with STATUS_REPLY (+ IO_STATUS, INFO).
-                          Payload (optional, >= 0.8.0): u8 idLen + Mach3 ID,
+                          Payload (optional, >= 0.9.0): u8 idLen + Mach3 ID,
                           [u8 len + Mach3 name (PC name), u8 len + Mach3 profile]          */
     /* I/O extension (firmware >= 0.6.0; older firmware ignores these frames): */
     EP_IOCFG   = 0x08, /* u8 invertMask, u8 estopMask, u8 limitMask, u8 filter (10 us units),

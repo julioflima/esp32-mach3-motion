@@ -601,7 +601,7 @@ static void OpenAndInit(const char *port)
     EspStatus st = g_link.Status();
     if (!st.valid) { g_link.Close(); return; }       // not the ESP32 (or no answer)
 
-    // identity and pairing (firmware >= 0.8.0 answers HELLO with INFO)
+    // identity and pairing (firmware >= 0.9.0 answers HELLO with INFO)
     for (int i = 0; i < 30 && (!g_link.Info().valid || !g_link.Io().valid); i++) Sleep(10);
     EspInfo inf = g_link.Info();
     if (g_link.IsTcp() && (g_link.Io().flags & EPIO_DENIED)) {

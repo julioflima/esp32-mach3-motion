@@ -100,7 +100,7 @@ The same files are in the `bin/` folder of the [project ZIP](https://github.com/
 | STEP pulse / DIR setup | 5 us / >= 5 us (10 us with `TICK_HZ 100000`) |
 | Inputs | 4 (IN1-IN4), 5 us sampling, digital filter |
 | Outputs | 4 (OUT1-OUT4), switched off inside the interrupt on E-stop |
-| Spindle speed | PWM to a 0-10 V converter, frequency configurable |
+| Spindle speed / laser power | PWM on GPIO33 (50-20000 Hz): to a 0-10 V converter for a spindle, or straight to a laser driver |
 | MPG handwheel | yes, hardware quadrature counter |
 | Homing / probing | switch edges latched by the ESP32 interrupt (no USB delay) |
 | E-stop / limits | stop inside the ESP32 interrupt, then Mach3 is told |
@@ -191,6 +191,9 @@ About 99 kHz per axis, on all axes at the same time.
 
 **Can Mach3 control the ESP32 over Wi-Fi?**
 Yes, as a second link next to USB. The ESP32 joins your network from a setup page on the phone and the plugin finds it automatically. Wi-Fi uses larger safety margins (400 ms watchdog); see [docs/wifi.md](docs/wifi.md).
+
+**Can it control a laser?**
+Yes. GPIO33 gives a PWM (50-20000 Hz) whose duty follows the Mach3 spindle speed: wire it to the laser driver PWM input and set the spindle max speed to 1000 in Mach3. See [laser wiring](docs/hardware.md#laser-power-pwm) and [Mach3 setup](docs/mach3-setup.md#laser).
 
 **Does it work with Mach4 or GRBL senders?**
 No. This project is a Mach3 plugin. Mach4 and GRBL use different interfaces.

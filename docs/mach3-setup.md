@@ -91,6 +91,16 @@ Mach3 also sees every input through the normal signals and LEDs.
 
 *Config > Spindle Pulleys*: set the max speed the VFD reaches at 10 V. An `S` value of half the max gives 50 % PWM, i.e. 5 V.
 
+### Laser
+
+Wire the laser as in [hardware.md](hardware.md#laser-power-pwm), then in Mach3:
+
+- Spindle Setup: tick *Use Spindle Motor Output* and *PWM Control* (as above). *Relay Control*: M3 = Output #1 if the laser has an enable input.
+- *Config > Spindle Pulleys*: max speed **1000** (min 0). Then `S1000` = 100 % power, `S500` = 50 %, `S0` = off. Untick the spindle-speed feedback options.
+- Turn the laser on and off with **M3** / **M5**: Mach3 finishes the queued motion before it runs them, so the laser switches at the right place.
+- An `S` change inside a run of G1 moves (power changes while moving) takes effect when Mach3 reads the line, up to `BufferMs` (80 ms) before the machine gets there. For engraving with many power changes, lower `BufferMs` (e.g. 30) or use M3/M5 between segments.
+- `SpindlePwmHz` = the frequency your laser expects (50-20000 Hz).
+
 ## 6. Homing
 
 *Config > Homing/Limits*: per axis, **Speed %** (homing speed = this % of the Motor Tuning velocity) and **Home Neg** (direction). Assign the **Home** signal of each axis to an input (it can share the pin with a limit; during homing that input is not treated as a limit).

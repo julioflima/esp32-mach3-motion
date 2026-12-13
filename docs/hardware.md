@@ -17,7 +17,7 @@ The controller is an **ESP32 DevKit (ESP32-WROOM-32, 30 or 38 pins)** plus a few
 | ENABLE | 23 | shared by all drivers, active low by default (`EnableInverted=1`) |
 | IN1 / IN2 / IN3 / IN4 | 34 / 35 / 36 / 39 | input-only pins, **no internal pull-up**: the input circuit provides it |
 | OUT1 / OUT2 / OUT3 / OUT4 | 13 / 21 / 22 / 32 | high = output on |
-| Spindle PWM | 33 | to a PWM-to-0-10 V converter |
+| Spindle / laser PWM | 33 | to a PWM-to-0-10 V converter (spindle) or straight to the laser driver PWM input |
 | MPG A / B | 4 / 5 | internal pull-ups, **3.3 V signals only** |
 | Status LED | 2 | on = enabled, blinking = E-stop |
 | USB serial | 1 / 3 | link with the PC - do not use |
@@ -196,6 +196,33 @@ flowchart LR
 
 
 GPIO33 gives a 3.3 V PWM (default 1 kHz, `SpindlePwmHz`). Use a **PWM-to-0-10 V converter module** (the common ones accept 3.3-24 V PWM at 1-3 kHz and are powered from 12-24 V; prefer an isolated one). Converter output to the VFD **AVI**, converter ground to **ACM**. Set the VFD to take its frequency from the analog input; Mach3 scales the speed (see [Mach3 setup](mach3-setup.md#spindle)).
+
+### Laser power (PWM)
+
+For a laser, **GPIO33 drives the laser power directly**: no 0-10 V converter. The duty cycle follows the Mach3 spindle speed: `S` = 0 to max -> 0 to 100 %, and it is 0 % whenever the spindle is off (M5) or in E-stop.
+
+```mermaid
+flowchart LR
+  G33["ESP32 GPIO33<br/>PWM 3.3 V"] --> L["laser driver<br/>PWM / TTL input"]
+  GND["ESP32 GND"] --- LG["laser driver<br/>GND"]
+  O1["OUT1 (M3)"] -. "optional: laser enable" .-> EN["laser driver<br/>enable / gate"]
+  classDef esp fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+  classDef out fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+  classDef gnd fill:#334155,stroke:#cbd5e1,stroke-width:2px,color:#ffffff
+  class G33,O1 esp
+  class L,EN out
+  class GND,LG gnd
+  linkStyle default stroke:#f59e0b,stroke-width:2px
+```
+
+| Laser driver input | Connection |
+|---|---|
+| PWM / TTL / "PWM+" | GPIO33. Most diode-laser and CO2 supplies accept a 3.3 V high level. If yours needs 5 V, put a 5 V buffer in between (one gate of a 74HCT125 or a second 74HCT245 powered at 5 V). |
+| GND / "PWM-" | ESP32 GND |
+| Enable / gate (if any) | an output (e.g. OUT1 = M3) through its relay or optocoupler, so the laser can fire only while M3 is on |
+
+- **Frequency**: `SpindlePwmHz` in the `.ini`, 50 to 20000 Hz (10-bit resolution at any frequency). Diode lasers often use 1-5 kHz, CO2 supplies 1-20 kHz: follow the laser manual.
+- **Safety**: in E-stop the ESP32 switches ENABLE and the outputs off at once and sets the PWM to 0 within a few milliseconds. Always keep the laser's own interlock / emergency switch.
 
 ### MPG handwheel
 

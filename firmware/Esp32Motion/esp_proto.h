@@ -40,7 +40,7 @@ enum {
     EP_HOME    = 0x0B,  /* u8 motor (0xFF = abort), i8 dir (+1/-1), u8 inputIndex,
                           u16 fastRate, u16 slowRate (steps/s), u32 accel (steps/s^2),
                           u32 maxTravel (steps)                                            */
-    /* Pairing (firmware >= 0.8.0): accepted ONLY over USB, only while the motors are stopped */
+    /* Pairing (firmware >= 0.9.0): accepted ONLY over USB, only while the motors are stopped */
     EP_PAIR    = 0x0C  /* u8 idLen, idLen chars: pair this ESP32 with that Mach3 ID
                           (idLen 0 = unpair). Stored in flash, kept after power off.     */
 };
@@ -49,7 +49,7 @@ enum {
 enum {
     EP_STATUS_REPLY = 0x82, /* u16 free, u8 lastSeq, u8 flags, u16 underruns, u8 N, N x i32 pos */
     EP_INFO         = 0x84, /* u8 chipLen, chip id; u8 nameLen, name; u8 pairLen, paired Mach3 ID
-                               (sent after HELLO and PAIR, firmware >= 0.8.0)               */
+                               (sent after HELLO and PAIR, firmware >= 0.9.0)               */
     EP_IO_STATUS    = 0x83  /* u8 inputs (logical, after invert), u8 inputsRaw, u8 outBits,
                                u8 ioFlags, u8 homeState, u8 homeMotor, i32 mpgCount, i32 homePos,
                                u8 N, N x i32 probePos, u16 tick rate in units of 100 Hz    */

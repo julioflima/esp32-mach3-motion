@@ -36,7 +36,7 @@ Open the Arduino *Serial Monitor* at 921600 baud and read the first line of the 
 
 The setup network has no internet, so the phone may send the page to mobile data instead.
 
-- Firmware 0.8.1 or newer: the page opens by itself after joining `ESP32-Motion-XXXX` ("Sign in to network" notice). Tap the notice.
+- Firmware 0.9.0 or newer: the page opens by itself after joining `ESP32-Motion-XXXX` ("Sign in to network" notice). Tap the notice.
 - If the phone says "no internet", choose **Stay connected** / **Use this network anyway**, or turn mobile data off for a moment, then open http://192.168.4.1.
 - Use `http://`, not `https://`.
 

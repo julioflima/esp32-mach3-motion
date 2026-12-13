@@ -145,9 +145,10 @@ jobs:
           exit 1
 
   versioned:
+    # main: normal releases. Branch v0.9: preview releases (pre-release, not "latest").
     # VERSION file -> fixed release vX.Y.Z (created once, never overwritten).
     # To publish a new version: change VERSION and CHANGELOG.md on main.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v0.9'
     needs: [standards, tests, plugin, firmware]
     runs-on: ubuntu-latest
     steps:
@@ -181,7 +182,8 @@ jobs:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ steps.ver.outputs.tag }}
-          make_latest: true
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
           body: |
             Version **${{ steps.ver.outputs.tag }}** - see what changed in the [CHANGELOG](https://github.com/${{ github.repository }}/blob/${{ steps.ver.outputs.tag }}/CHANGELOG.md).
 

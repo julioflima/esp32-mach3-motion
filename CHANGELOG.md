@@ -2,11 +2,8 @@
 
 Always use the DLL and the firmware **from the same version**.
 
-## v0.8.1 - 2026-12-11
-Firmware only (the 0.8 DLL stays).
-- **Captive portal on the setup network**: after joining `ESP32-Motion-XXXX` the phone opens the setup page by itself. Before, phones that saw "no internet" sent http://192.168.4.1 to mobile data and the page stayed blank.
-
-## v0.8.0 - 2026-12-11
+## v0.9.0 - 2026-12-13 (preview)
+**Advanced Wi-Fi: several machines and Mach3 on one network.** Formerly published as 0.8.0/0.8.1; 0.8 is now the simple ad hoc Wi-Fi version.
 **New DLL: install the DLL and flash the firmware of this version.**
 - **Pairing between Mach3 and ESP32**, for several machines on one network. Boards are named `ESP32-Motion-XXXX` (end of the board MAC); each Mach3 gets an ID `<PC name>-XXXX` (end of the PC MAC, `MachId`) and a display name (`MachName`). Pair on the board page (confirmed with the BOOT button of that board within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
 - Pairing can change while the machine runs; if the Mach3 driving it loses the pairing, the machine stops (E-stop, new message).
@@ -16,6 +13,7 @@ Firmware only (the 0.8 DLL stays).
 - Protocol: `HELLO` carries the Mach3 ID, name and profile; new `PAIR` (USB only) and `INFO` frames; `EPIO_DENIED` and `EPIO_PAIR_CHANGED` flags; longer discovery reply; HTTP API `/api/state`, `/api/pair`, `/api/name`, `/api/wifi`.
 - BOOT 3 s at power on also clears the pairing and the machine name.
 - `PLUGIN_NAME` now carries only `0.MINOR` (`ESP32-Motion-v0.8`).
+- **Captive portal on the setup network**: after joining `ESP32-Motion-XXXX` the phone opens the setup page by itself. Before, phones that saw "no internet" sent http://192.168.4.1 to mobile data and the page stayed blank.
 
 ## v0.7.3 - 2026-12-11
 - **Fix: ESP32 restarting in a loop with Wi-Fi (0.7.0-0.7.2).** The 200 kHz pulse interrupt shared CPU core 0 with Wi-Fi and tripped the interrupt watchdog. The pulse interrupt now runs on core 1; Wi-Fi keeps core 0.

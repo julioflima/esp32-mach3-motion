@@ -85,7 +85,7 @@ sequenceDiagram
 
 Over Wi-Fi the same frames travel over a TCP stream (port 5150, one client). The ESP32 keeps both links open; the link whose `HELLO` was accepted last is the active one, and a `HELLO` from the other link is accepted only while the motors are disabled or in E-stop. Frames from the inactive link do not feed the watchdog; `HELLO` and `STATUS` on it still get a `STATUS_REPLY` + `IO_STATUS`. On the active Wi-Fi link the watchdog is `EP_WATCHDOG_WIFI_MS` (400 ms) and the plugin ack timeout `EP_ACK_TIMEOUT_WIFI_MS` (400 ms). Discovery: UDP port 5151, query `ESP32MOTION?`, reply `ESP32MOTION <hostname> <version>`. Details: [wifi.md](wifi.md).
 
-## Identity and pairing (>= 0.8.0)
+## Identity and pairing (>= 0.9.0)
 
 - `HELLO` may carry the Mach3 ID: `u8 idLen` + chars (`[A-Za-z0-9-_]`, up to 24). The ESP32 answers `HELLO` with `STATUS_REPLY`, `IO_STATUS` and `INFO` (0x84: board ID, machine name, paired Mach3 ID, each as `u8 len` + chars).
 - `PAIR` (0x0C, `u8 idLen` + chars, `idLen` 0 = unpair) is accepted **only over USB**, also while the machine runs; the ESP32 stores it in flash and answers with `INFO`. The board page can also pair (`POST /api/pair`, confirmed by the BOOT button). If the Mach3 driving the machine loses the pairing, the ESP32 enters E-stop with `EPIO_PAIR_CHANGED` (0x20) in `IO_STATUS`.

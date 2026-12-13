@@ -31,7 +31,7 @@
 #include "Messages.h"
 #include <stdarg.h>
 
-#define PLUGIN_NAME   "ESP32-Motion-v0.8"
+#define PLUGIN_NAME   "ESP32-Motion-v0.9"
 // Timing (from Esp32Motion.ini, see LoadSettings):
 //   SliceMs      Mach3 time slice (ExTime): 1, 2 or 4 ms. Shorter = finer path, more USB traffic.
 //   BufferMs     motion kept ahead of the machine during G-code. A dedicated thread feeds the

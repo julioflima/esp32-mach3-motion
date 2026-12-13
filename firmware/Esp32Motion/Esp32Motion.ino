@@ -91,7 +91,7 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.8.1"
+#define FW_VERSION  "0.9.0"
 #define PIN_BOOT    0          /* BOOT button: hold 3 s at power on = forget the Wi-Fi network */
 #define AP_PASS     ""         /* setup network password: "" = open (it is switched off once
                                   the ESP32 joins your Wi-Fi); or 8+ characters */

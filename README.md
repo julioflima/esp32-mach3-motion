@@ -2,6 +2,8 @@
 
 **Turn a USD 5 ESP32 board into a 4-axis motion controller for Mach3.** Open-source Mach3 plugin (DLL) + ESP32 firmware: STEP/DIR for X Y Z A, inputs, outputs, spindle speed, MPG handwheel, homing and probing, connected **by USB or by Wi-Fi**.
 
+> **Preview branch v0.9** - advanced Wi-Fi: several machines and several Mach3 on one network, pairing, two-tab board page. The stable version is on the [main branch](https://github.com/julioflima/esp32-mach3-motion).
+
 An open alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion Controller, 100 kHz, sold under many brands), which works only with its closed plugin `RnRMotion.dll`.
 
 > **[Start here: how to use it ->](#start-here)** &nbsp; | &nbsp; [Wi-Fi](#wi-fi-connection) &nbsp; | &nbsp; [Downloads](#downloads) &nbsp; | &nbsp; [FAQ](#faq)

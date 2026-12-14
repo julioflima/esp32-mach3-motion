@@ -2,6 +2,11 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.7.4 - 2026-12-14
+Firmware only (the 0.7 DLL stays). Fix release of the 0.7 line (branch `v0.7`).
+- **Fix: over Wi-Fi, jogging or any move stopped the machine (Mach3 RESET blinking, link looked lost).** In 0.7.3 the communication loop shared CPU core 1 with the 200 kHz pulse interrupt; while the motors moved it got too little time to read the link, and the watchdog stopped the machine. The communication now runs in its own task on core 0, next to Wi-Fi; the pulse interrupt has core 1 alone. Same fix as 0.8.1 and 0.9.1.
+- Pictures show the version (`tools/gen_pinout.py`).
+
 ## v0.7.3 - 2026-12-11
 - **Fix: ESP32 restarting in a loop with Wi-Fi (0.7.0-0.7.2).** The 200 kHz pulse interrupt shared CPU core 0 with Wi-Fi and tripped the interrupt watchdog. The pulse interrupt now runs on core 1; Wi-Fi keeps core 0.
 - Safety net: after a crash, watchdog or power-dip restart the ESP32 starts without Wi-Fi (USB only), so it can never restart in a loop; power it off and on to try Wi-Fi again.

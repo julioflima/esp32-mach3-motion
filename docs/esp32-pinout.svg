@@ -2,6 +2,7 @@
 <rect width="980" height="820" fill="#ffffff"/>
 <text x="490.0" y="34" text-anchor="middle" font-size="24" font-weight="700" fill="#111827">ESP32 Motion v0.9.1 - pin map (ESP32 DevKit, 30 pins)</text>
 <text x="490.0" y="58" text-anchor="middle" font-size="14" fill="#4b5563">Top view, USB at the bottom. Other boards: use the GPIO numbers printed on the board. Interface circuits: docs/hardware.md.</text>
+<text x="490.0" y="806" text-anchor="middle" font-size="13" font-weight="bold" fill="#8a3fd1">BOOT button (GPIO0): confirms pairing; hold 3 s while powering on = forget Wi-Fi, pairing and name.</text>
 <rect x="370" y="70" width="240" height="660" rx="14" fill="#1f2937"/>
 <rect x="420" y="82" width="140" height="70" rx="6" fill="#9ca3af"/>
 <text x="490.0" y="122" text-anchor="middle" font-size="14" fill="#111827" font-weight="700">ESP32-WROOM-32</text>

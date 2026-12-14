@@ -36,8 +36,9 @@ jobs:
           for f in docs/esp32-pinout.svg docs/how-it-works.svg; do
             grep -q "ESP32 Motion v$v " "$f" || { echo "$f does not show v$v - run the tools/gen_*.py scripts"; exit 1; }
           done
+          test -f "docs/pinout/esp32-pinout-v$v.svg" || { echo "docs/pinout/esp32-pinout-v$v.svg missing"; exit 1; }
           python3 tools/gen_pinout.py && python3 tools/gen_how_it_works.py
-          git diff --exit-code docs/esp32-pinout.svg docs/how-it-works.svg
+          git diff --exit-code docs/esp32-pinout.svg docs/how-it-works.svg "docs/pinout/esp32-pinout-v$v.svg"
 
   tests:
     runs-on: ubuntu-latest

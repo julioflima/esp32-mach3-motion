@@ -78,7 +78,7 @@ python3 tools/gen_pinout.py
 python3 tools/gen_how_it_works.py
 ```
 
-CI fails if `docs/esp32-pinout.svg` or `docs/how-it-works.svg` does not show the version in `VERSION`. Each release also carries its pin map as `Esp32Motion-pinout.svg`.
+`gen_pinout.py` also keeps a copy per version in `docs/pinout/` (listed in [versions.md](versions.md); add the new version there). CI fails if `docs/esp32-pinout.svg`, `docs/how-it-works.svg` or `docs/pinout/esp32-pinout-v<VERSION>.svg` is missing or does not show the version in `VERSION`. Each release also carries its pin map as `Esp32Motion-pinout.svg`.
 
 ### Steps
 

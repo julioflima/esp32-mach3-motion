@@ -14,9 +14,9 @@
  * Pin map: see the README (diagram) or the table below.
  *
  * Performance (vs. the usual Mach3 USB boards):
- *  - the pulse interrupt runs at 200 kHz on CPU core 1; Wi-Fi and its interrupts run on
- *    core 0, so they never delay or starve a pulse (USB, parsing, homing and the MPG
- *    run in the Arduino loop on core 1, between pulse interrupts);
+ *  - the pulse interrupt runs at 200 kHz alone on CPU core 1; Wi-Fi, USB, parsing, homing,
+ *    the MPG and the status reports run on core 0 (task "comm"), so communication never
+ *    delays a pulse and the pulses never starve communication;
  *  - up to ~99.7 kHz per axis on all 4 axes at once, 5 us STEP pulses, >= 5 us DIR setup
  *    (set TICK_HZ to 100000 for drivers that need 10 us pulses: ~49.7 kHz per axis);
  *  - 1024-slice buffer, inputs sampled every 5 us.
@@ -79,7 +79,7 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.8.0"
+#define FW_VERSION  "0.8.1"
 #define AP_PASS     "esp32motion"   /* password of the ESP32 network (8+ characters) */
 
 /* ------------ state ------------ */
@@ -588,6 +588,9 @@ static void pollWifi()
 #endif
 
 /* ------------ setup / loop ------------ */
+static void commTask(void *);
+static void commLoop();
+
 static void startPulseTimer(void *)
 {
     timer = timerBegin(1000000);                          /* 1 MHz base */
@@ -641,9 +644,29 @@ void setup()
      * Core 0 is left to Wi-Fi: Wi-Fi interrupts on the same core as a 200 kHz interrupt
      * can starve it and trip the interrupt watchdog (restart loop seen in 0.7.0-0.7.2). */
     xTaskCreatePinnedToCore(startPulseTimer, "pulse", 4096, NULL, configMAX_PRIORITIES - 1, NULL, 1);
+
+    /* Communication, homing, MPG and status run in their own task on core 0. Core 1 is left
+     * to the pulse interrupt alone: while the motors move, the interrupt takes most of its
+     * core, and a loop sharing that core got too little time to read the link, so the
+     * watchdog stopped the machine (Wi-Fi jog E-stop seen in 0.8.0). */
+    xTaskCreatePinnedToCore(commTask, "comm", 8192, NULL, 5, NULL, 0);
 }
 
+/* the Arduino loop (core 1) has nothing to do: everything runs in commTask on core 0 */
 void loop()
+{
+    vTaskDelay(1000);
+}
+
+static void commTask(void *)
+{
+    for (;;) {
+        commLoop();
+        vTaskDelay(1);      /* 1 ms: lets Wi-Fi, TCP/IP and the idle task run on core 0 */
+    }
+}
+
+static void commLoop()
 {
     while (Serial.available()) {
         ep_push(&parsers[LINK_USB], (uint8_t)Serial.read());

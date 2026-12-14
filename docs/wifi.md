@@ -68,5 +68,5 @@ Wi-Fi is less predictable than a cable: a packet can be delayed 50-200 ms now an
 - TCP port **5150**: the same frames as USB (see [protocol.md](protocol.md)), one client at a time, `TCP_NODELAY` on both ends, Wi-Fi power save off.
 - UDP port **5151**: the plugin broadcasts `ESP32MOTION?`; the ESP32 answers `ESP32MOTION ESP32-Motion-XXXX <firmware version>`.
 - The link that sent the last accepted `HELLO` is the active one; the watchdog length follows it.
-- Wi-Fi runs on CPU core 0 and the pulse interrupt on core 1, so Wi-Fi never delays a pulse. Wi-Fi transmits at 15 dBm to keep current peaks low.
+- The pulse interrupt runs alone on CPU core 1; Wi-Fi and the communication run on core 0, so neither delays the other. Wi-Fi transmits at 15 dBm to keep current peaks low.
 - If the ESP32 restarted because of a crash, a watchdog or a power dip, it starts the next time **without Wi-Fi** (USB only), so it cannot restart in a loop. Power it off and on to try Wi-Fi again. A weak USB port or a long thin cable can cause power dips when Wi-Fi starts: use a good cable or a 5 V supply; a 470-1000 uF capacitor between 5 V and GND helps.

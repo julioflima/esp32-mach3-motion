@@ -2,6 +2,10 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.8.1 - 2026-12-14
+Firmware only (the 0.8 DLL stays).
+- **Fix: over Wi-Fi, jogging or any move stopped the machine (Mach3 RESET blinking, link looked lost).** Since 0.7.3 the communication loop shared CPU core 1 with the 200 kHz pulse interrupt; while the motors moved it got too little time to read the link, and the watchdog stopped the machine. The communication now runs in its own task on core 0, next to Wi-Fi; the pulse interrupt has core 1 alone.
+
 ## v0.8.0 - 2026-12-13
 **New DLL: install the DLL and flash the firmware of this version.**
 - **Simple ad hoc Wi-Fi**: the ESP32 creates its own network `ESP32-Motion-XXXX` (password `esp32motion`, `AP_PASS`); the PC joins it and the plugin connects to `192.168.4.1` (search first, then that address directly). No router, no setup page. Status page at http://192.168.4.1.

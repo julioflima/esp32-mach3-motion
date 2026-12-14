@@ -38,7 +38,7 @@ Flash use is about 24 %, RAM about 11 %.
 
 ```mermaid
 flowchart TB
-  subgraph Core1["Core 1 - Arduino loop, between pulse interrupts"]
+  subgraph Core1["Core 0 - task comm (with Wi-Fi)"]
     RX["USB serial<br/>frame parser (CRC, resync)"] --> H["handleFrame()<br/>MOVE, CONFIG, IOCFG, OUTPUTS,<br/>PROBE, HOME, ENABLE, ESTOP, SETPOS"]
     H --> RING[("slice buffer<br/>1024 x N x int16")]
     HOME["runHoming()<br/>generates slices"] --> RING
@@ -46,7 +46,7 @@ flowchart TB
     OUTS["applyOutputs()<br/>OUT1-4, spindle PWM"]
     ST["sendStatus() every 20 ms<br/>STATUS_REPLY + IO_STATUS"]
   end
-  subgraph Core0["Core 1 - pulse interrupt, 200 kHz (Wi-Fi stays on core 0)"]
+  subgraph Core0["Core 1 - pulse interrupt alone, 200 kHz"]
     IN["read IN1-IN4<br/>mc_inputs(): filter, E-stop,<br/>limits, probe and home latches"] --> TICK["mc_tick(): watchdog,<br/>DDA, STEP/DIR masks"]
     TICK --> GPIO["GPIO set/clear registers<br/>(ENABLE and outputs off on E-stop)"]
   end
@@ -71,7 +71,8 @@ flowchart TB
   linkStyle default stroke:#f59e0b,stroke-width:2px
 ```
 
-- The **pulse interrupt** is installed from a task pinned to **core 1**. Wi-Fi and its interrupts run on **core 0**, so they can never delay or starve a pulse. USB, parsing, homing, the MPG and the status reports run in the Arduino loop on core 1, in the time between pulse interrupts (the interrupt always has priority). Up to 0.7.2 the pulse interrupt shared core 0 with Wi-Fi, which could trip the interrupt watchdog and restart the ESP32 in a loop.
+- The **pulse interrupt** runs **alone on core 1**. USB, Wi-Fi, parsing, homing, the MPG, the web page and the status reports run on **core 0**, in the task `comm` (every 1 ms) next to the Wi-Fi stack. Neither side can starve the other.
+- History: up to 0.7.2 the pulse interrupt shared core 0 with Wi-Fi and could trip the interrupt watchdog (restart loop). In 0.7.3-0.9.0 the communication shared core 1 with the pulse interrupt; while the motors moved it got too little time, and over Wi-Fi the watchdog stopped the machine when jogging. Fixed in 0.8.1 / 0.9.1.
 - **Safety net:** if the last restart was a crash, a watchdog or a power dip, the ESP32 starts without Wi-Fi (USB only) so it can never restart in a loop. Power it off and on to try Wi-Fi again.
 - Pins are written through the GPIO set/clear registers in one go per tick.
 

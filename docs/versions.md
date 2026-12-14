@@ -6,6 +6,7 @@ This is the **v0.9 preview** branch. The stable version is on the [main branch](
 
 | Version | What changed for the wiring | Pin map |
 |---|---|---|
+| **v0.9.1** | Preview, fix: Wi-Fi jog stopped the machine. Same pins as 0.6.0. | [esp32-pinout-v0.9.1.svg](pinout/esp32-pinout-v0.9.1.svg) |
 | **v0.9.0** | Preview: several machines and Mach3 on one network, pairing. Same pins as 0.6.0 (the BOOT button, GPIO0, confirms pairing). | [esp32-pinout-v0.9.0.svg](pinout/esp32-pinout-v0.9.0.svg) |
 | **v0.8.0** | USB + simple Wi-Fi (ad hoc: the PC joins the ESP32 network). Same pins as 0.6.0. | [esp32-pinout-v0.8.0.svg](pinout/esp32-pinout-v0.8.0.svg) |
 | **v0.7.3** | Fix for the restart loop with Wi-Fi. Same pins as 0.6.0. | [esp32-pinout-v0.7.3.svg](pinout/esp32-pinout-v0.7.3.svg) |
@@ -18,6 +19,12 @@ This is the **v0.9 preview** branch. The stable version is on the [main branch](
 | **v0.4.1** | Motors only, same pins as 0.5.0. | [esp32-pinout-v0.4.1.svg](pinout/esp32-pinout-v0.4.1.svg) |
 | **v0.4.0** | Motors only, same pins as 0.5.0. | [esp32-pinout-v0.4.0.svg](pinout/esp32-pinout-v0.4.0.svg) |
 | **v0.3.0** | Motors only, same pins as 0.5.0. | [esp32-pinout-v0.3.0.svg](pinout/esp32-pinout-v0.3.0.svg) |
+
+## v0.9.1
+
+Preview, fix: Wi-Fi jog stopped the machine. Same pins as 0.6.0.
+
+![ESP32 Motion v0.9.1 pin map](pinout/esp32-pinout-v0.9.1.svg)
 
 ## v0.9.0
 

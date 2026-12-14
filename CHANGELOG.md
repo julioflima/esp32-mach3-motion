@@ -2,6 +2,10 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.9.1 - 2026-12-14 (preview)
+Firmware only.
+- **Fix: over Wi-Fi, jogging or any move stopped the machine** (same fix as 0.8.1): the communication runs in its own task on core 0, the pulse interrupt has core 1 alone.
+
 ## v0.9.0 - 2026-12-13 (preview)
 **Advanced Wi-Fi: several machines and Mach3 on one network.** The simple ad hoc Wi-Fi version is v0.8.0.
 **New DLL: install the DLL and flash the firmware of this version.**

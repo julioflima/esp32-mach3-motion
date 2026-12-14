@@ -39,6 +39,16 @@ o.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="
 o.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
 o.append(f'<text x="{W/2}" y="34" text-anchor="middle" font-size="24" font-weight="700" fill="#111827">ESP32 Motion v{VER} - pin map (ESP32 DevKit, 30 pins)</text>')
 o.append(f'<text x="{W/2}" y="58" text-anchor="middle" font-size="14" fill="#4b5563">Top view, USB at the bottom. Other boards: use the GPIO numbers printed on the board. Interface circuits: docs/hardware.md.</text>')
+# the BOOT button (GPIO0, on the board, not on a header pin) is used by some versions
+v = vtuple(VER)
+if (0, 7, 0) <= v < (0, 8, 0):
+    BOOT = "BOOT button (GPIO0): hold 3 s while powering on = forget the Wi-Fi network."
+elif v >= (0, 9, 0):
+    BOOT = "BOOT button (GPIO0): confirms pairing; hold 3 s while powering on = forget Wi-Fi, pairing and name."
+else:
+    BOOT = ""
+if BOOT:
+    o.append(f'<text x="{W/2}" y="{H-14}" text-anchor="middle" font-size="13" font-weight="bold" fill="#8a3fd1">{BOOT}</text>')
 # board
 o.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="14" fill="#1f2937"/>')
 o.append(f'<rect x="{bx+50}" y="{by+12}" width="{bw-100}" height="70" rx="6" fill="#9ca3af"/>')

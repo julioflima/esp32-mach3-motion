@@ -8,11 +8,11 @@ The **v0.9 preview** (several machines, pairing) is on the [`v0.9` branch](https
 |---|---|---|
 | **v0.8.1** | Fix: Wi-Fi jog stopped the machine. Same pins as 0.6.0. | [esp32-pinout-v0.8.1.svg](pinout/esp32-pinout-v0.8.1.svg) |
 | **v0.8.0** | USB + simple Wi-Fi (ad hoc: the PC joins the ESP32 network). Same pins as 0.6.0. | [esp32-pinout-v0.8.0.svg](pinout/esp32-pinout-v0.8.0.svg) |
-| **v0.7.4** | Fix: Wi-Fi jog stopped the machine (0.7 line, joins your router). Same pins as 0.6.0. | [esp32-pinout-v0.7.4.svg](pinout/esp32-pinout-v0.7.4.svg) |
-| **v0.7.3** | Fix for the restart loop with Wi-Fi. Same pins as 0.6.0. | [esp32-pinout-v0.7.3.svg](pinout/esp32-pinout-v0.7.3.svg) |
-| **v0.7.2** | Fixed status page address. Same pins as 0.6.0. | [esp32-pinout-v0.7.2.svg](pinout/esp32-pinout-v0.7.2.svg) |
-| **v0.7.1** | Open setup network, switched off once on your Wi-Fi. Same pins as 0.6.0. | [esp32-pinout-v0.7.1.svg](pinout/esp32-pinout-v0.7.1.svg) |
-| **v0.7.0** | First Wi-Fi version (joins your router). Same pins as 0.6.0. | [esp32-pinout-v0.7.0.svg](pinout/esp32-pinout-v0.7.0.svg) |
+| **v0.7.4** | Fix: Wi-Fi jog stopped the machine (0.7 line, joins your router). Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network. | [esp32-pinout-v0.7.4.svg](pinout/esp32-pinout-v0.7.4.svg) |
+| **v0.7.3** | Fix for the restart loop with Wi-Fi. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network. | [esp32-pinout-v0.7.3.svg](pinout/esp32-pinout-v0.7.3.svg) |
+| **v0.7.2** | Fixed status page address. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network. | [esp32-pinout-v0.7.2.svg](pinout/esp32-pinout-v0.7.2.svg) |
+| **v0.7.1** | Open setup network, switched off once on your Wi-Fi. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network. | [esp32-pinout-v0.7.1.svg](pinout/esp32-pinout-v0.7.1.svg) |
+| **v0.7.0** | First Wi-Fi version (joins your router). Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network. | [esp32-pinout-v0.7.0.svg](pinout/esp32-pinout-v0.7.0.svg) |
 | **v0.6.0** | 4 axes X Y Z A, 4 inputs, 4 outputs, spindle / laser PWM on GPIO33, MPG, homing, probing. Current pin map. | [esp32-pinout-v0.6.0.svg](pinout/esp32-pinout-v0.6.0.svg) |
 | **v0.5.0** | Motors only: up to 6 STEP/DIR pairs (NUM_MOTORS in the sketch), ENABLE, LED. No inputs or outputs. | [esp32-pinout-v0.5.0.svg](pinout/esp32-pinout-v0.5.0.svg) |
 | **v0.4.2** | Motors only, same pins as 0.5.0. | [esp32-pinout-v0.4.2.svg](pinout/esp32-pinout-v0.4.2.svg) |
@@ -34,31 +34,31 @@ USB + simple Wi-Fi (ad hoc: the PC joins the ESP32 network). Same pins as 0.6.0.
 
 ## v0.7.4
 
-Fix: Wi-Fi jog stopped the machine (0.7 line, joins your router). Same pins as 0.6.0.
+Fix: Wi-Fi jog stopped the machine (0.7 line, joins your router). Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network.
 
 ![ESP32 Motion v0.7.4 pin map](pinout/esp32-pinout-v0.7.4.svg)
 
 ## v0.7.3
 
-Fix for the restart loop with Wi-Fi. Same pins as 0.6.0.
+Fix for the restart loop with Wi-Fi. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network.
 
 ![ESP32 Motion v0.7.3 pin map](pinout/esp32-pinout-v0.7.3.svg)
 
 ## v0.7.2
 
-Fixed status page address. Same pins as 0.6.0.
+Fixed status page address. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network.
 
 ![ESP32 Motion v0.7.2 pin map](pinout/esp32-pinout-v0.7.2.svg)
 
 ## v0.7.1
 
-Open setup network, switched off once on your Wi-Fi. Same pins as 0.6.0.
+Open setup network, switched off once on your Wi-Fi. Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network.
 
 ![ESP32 Motion v0.7.1 pin map](pinout/esp32-pinout-v0.7.1.svg)
 
 ## v0.7.0
 
-First Wi-Fi version (joins your router). Same pins as 0.6.0.
+First Wi-Fi version (joins your router). Same pins as 0.6.0, plus the BOOT button (GPIO0) to forget the Wi-Fi network.
 
 ![ESP32 Motion v0.7.0 pin map](pinout/esp32-pinout-v0.7.0.svg)
 

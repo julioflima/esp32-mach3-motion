@@ -15,6 +15,21 @@ right = [("GPIO23","ENABLE (all drivers)","mo"),("GPIO22","OUT3 - output","out")
          ("GPIO18","Y STEP","mo"),("GPIO5","MPG B (pull-up)","mpg"),("GPIO17","A DIR","mo"),
          ("GPIO16","A STEP","mo"),("GPIO4","MPG A (pull-up)","mpg"),("GPIO2","Status LED","sys"),
          ("GPIO15","free","free"),("GND","Ground","sys"),("3V3","3.3 V out","sys")]
+# Up to v0.5.x there were no inputs/outputs: 6 motor slots (STEP, DIR) only.
+def vtuple(v): return tuple(int(x) for x in v.split("."))
+if vtuple(VER) < (0, 6, 0):
+    M6 = {"GPIO25": "M1 (X) STEP", "GPIO26": "M1 (X) DIR", "GPIO18": "M2 (Y) STEP", "GPIO19": "M2 (Y) DIR",
+          "GPIO27": "M3 (Z) STEP", "GPIO14": "M3 (Z) DIR", "GPIO16": "M4 (A) STEP", "GPIO17": "M4 (A) DIR",
+          "GPIO32": "M5 (B) STEP", "GPIO33": "M5 (B) DIR", "GPIO21": "M6 (C) STEP", "GPIO22": "M6 (C) DIR"}
+    def remap(lst):
+        out = []
+        for n, f, g in lst:
+            if n in M6: out.append((n, M6[n], "mo"))
+            elif g in ("in", "out", "sp", "mpg"): out.append((n, "free", "free"))
+            else: out.append((n, f, g))
+        return out
+    left, right = remap(left), remap(right)
+LEGACY = vtuple(VER) < (0, 6, 0)
 col = {"mo":"#2e9e4f","in":"#e07b00","out":"#2f6fd6","sp":"#8a3fd1","mpg":"#0f9aa0","sys":"#6b7280","free":"#9ca3af"}
 W,H = 980, 820
 bx, bw, top, step = 370, 240, 110, 36
@@ -53,10 +68,15 @@ for i,(n,f,g) in enumerate(left): pin(i,"L",n,f,g)
 for i,(n,f,g) in enumerate(right): pin(i,"R",n,f,g)
 # legend
 leg=[("mo","Motion: STEP / DIR / ENABLE"),("in","Inputs IN1-IN4 (via optocoupler)"),("out","Outputs OUT1-OUT4"),("sp","Spindle (0-10 V converter) / laser PWM"),("mpg","MPG handwheel"),("sys","Power / system"),("free","Free (boot strapping pin)")]
+if LEGACY: leg=[("mo","Motion: STEP / DIR / ENABLE"),("sys","Power / system"),("free","Free")]
 for k,(g,t) in enumerate(leg):
     x = 60 + (k % 4) * 225
     ly = H - 64 + (k // 4) * 28
     o.append(f'<rect x="{x}" y="{ly-11}" width="16" height="16" rx="3" fill="{col[g] if g!="free" else "#ffffff"}" stroke="{col[g]}"/>')
     o.append(f'<text x="{x+22}" y="{ly+2}" font-size="12" fill="#374151">{t}</text>')
 o.append('</svg>')
-open(OUT,'w').write("\n".join(o))
+svg = "\n".join(o)
+open(OUT, 'w').write(svg)
+if len(sys.argv) <= 2:   # default run: also keep the copy of this version in docs/pinout/
+    os.makedirs(os.path.join(ROOT, "docs", "pinout"), exist_ok=True)
+    open(os.path.join(ROOT, "docs", "pinout", "esp32-pinout-v%s.svg" % VER), 'w').write(svg)

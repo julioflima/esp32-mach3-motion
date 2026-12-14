@@ -17,7 +17,7 @@ An open alternative to the common 4-axis "Mach3 USB Interface Board" (RnR Motion
 5. [Features](#features)
 6. [Why use it instead of a Mach3 USB Interface Board](#why-use-it-instead-of-a-mach3-usb-interface-board)
 7. [How it works](#how-it-works)
-8. [ESP32 pin map](#esp32-pin-map)
+8. [ESP32 pin map](#esp32-pin-map) ([every version](docs/versions.md))
 9. [About Mach3](#about-mach3)
 10. [Documentation](#documentation)
 11. [FAQ](#faq)
@@ -145,6 +145,8 @@ Every 20 ms the ESP32 sends the real position, the inputs and the MPG count back
 
 ![ESP32 pin map](docs/esp32-pinout.svg)
 
+The picture shows its version. Pin maps of the other versions: [docs/versions.md](docs/versions.md).
+
 The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small interface circuits described in [docs/hardware.md](docs/hardware.md).
 
 ## About Mach3
@@ -167,6 +169,7 @@ The ESP32 runs at 3.3 V: inputs, outputs and the spindle signal need the small i
 | [Mach3 setup](docs/mach3-setup.md) | Plugin install, `.ini` keys, Ports and Pins, spindle, homing, probing, MPG, tuning |
 | [Firmware](docs/firmware.md) | Build and flash, compile options, cores and timing, safety, homing and probing |
 | [Plugin](docs/plugin.md) | Threads, motion path, jog, auto detection, messages |
+| [Versions and pin maps](docs/versions.md) | The pin map of every version, with its version number |
 | [Wi-Fi](docs/wifi.md) | Joining your network, connecting Mach3 over Wi-Fi, safety margins |
 | [Protocol](docs/protocol.md) | Serial frames, every message, flow control, compatibility |
 | [Development](docs/development.md) | Repository layout, builds, tests, CI, releases, project standard |

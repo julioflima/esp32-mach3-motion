@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 820" width="980" height="820" font-family="Helvetica, Arial, sans-serif">
+<rect width="980" height="820" fill="#ffffff"/>
+<text x="490.0" y="34" text-anchor="middle" font-size="24" font-weight="700" fill="#111827">ESP32 Motion v0.7.3 - pin map (ESP32 DevKit, 30 pins)</text>
+<text x="490.0" y="58" text-anchor="middle" font-size="14" fill="#4b5563">Top view, USB at the bottom. Other boards: use the GPIO numbers printed on the board. Interface circuits: docs/hardware.md.</text>
+<rect x="370" y="70" width="240" height="660" rx="14" fill="#1f2937"/>
+<rect x="420" y="82" width="140" height="70" rx="6" fill="#9ca3af"/>
+<text x="490.0" y="122" text-anchor="middle" font-size="14" fill="#111827" font-weight="700">ESP32-WROOM-32</text>
+<rect x="456.0" y="702" width="68" height="40" rx="4" fill="#d1d5db"/>
+<text x="490.0" y="726" text-anchor="middle" font-size="12" fill="#111827">USB</text>
+<circle cx="386" cy="170" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="175" font-size="13" fill="#f9fafb">EN</text>
+<line x1="370" y1="170" x2="340" y2="170" stroke="#6b7280" stroke-width="3"/>
+<rect x="120" y="156" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="230" y="175" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Reset button</text>
+<circle cx="386" cy="206" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="211" font-size="13" fill="#f9fafb">GPIO36 (VP)</text>
+<line x1="370" y1="206" x2="340" y2="206" stroke="#e07b00" stroke-width="3"/>
+<rect x="120" y="192" width="220" height="28" rx="6" fill="#e07b00" stroke="#e07b00"/>
+<text x="230" y="211" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">IN3 - input</text>
+<circle cx="386" cy="242" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="247" font-size="13" fill="#f9fafb">GPIO39 (VN)</text>
+<line x1="370" y1="242" x2="340" y2="242" stroke="#e07b00" stroke-width="3"/>
+<rect x="120" y="228" width="220" height="28" rx="6" fill="#e07b00" stroke="#e07b00"/>
+<text x="230" y="247" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">IN4 - input</text>
+<circle cx="386" cy="278" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="283" font-size="13" fill="#f9fafb">GPIO34</text>
+<line x1="370" y1="278" x2="340" y2="278" stroke="#e07b00" stroke-width="3"/>
+<rect x="120" y="264" width="220" height="28" rx="6" fill="#e07b00" stroke="#e07b00"/>
+<text x="230" y="283" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">IN1 - input</text>
+<circle cx="386" cy="314" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="319" font-size="13" fill="#f9fafb">GPIO35</text>
+<line x1="370" y1="314" x2="340" y2="314" stroke="#e07b00" stroke-width="3"/>
+<rect x="120" y="300" width="220" height="28" rx="6" fill="#e07b00" stroke="#e07b00"/>
+<text x="230" y="319" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">IN2 - input</text>
+<circle cx="386" cy="350" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="355" font-size="13" fill="#f9fafb">GPIO32</text>
+<line x1="370" y1="350" x2="340" y2="350" stroke="#2f6fd6" stroke-width="3"/>
+<rect x="120" y="336" width="220" height="28" rx="6" fill="#2f6fd6" stroke="#2f6fd6"/>
+<text x="230" y="355" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">OUT4 - output</text>
+<circle cx="386" cy="386" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="391" font-size="13" fill="#f9fafb">GPIO33</text>
+<line x1="370" y1="386" x2="340" y2="386" stroke="#8a3fd1" stroke-width="3"/>
+<rect x="120" y="372" width="220" height="28" rx="6" fill="#8a3fd1" stroke="#8a3fd1"/>
+<text x="230" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Spindle / laser PWM</text>
+<circle cx="386" cy="422" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="427" font-size="13" fill="#f9fafb">GPIO25</text>
+<line x1="370" y1="422" x2="340" y2="422" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="120" y="408" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="230" y="427" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">X STEP</text>
+<circle cx="386" cy="458" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="463" font-size="13" fill="#f9fafb">GPIO26</text>
+<line x1="370" y1="458" x2="340" y2="458" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="120" y="444" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="230" y="463" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">X DIR</text>
+<circle cx="386" cy="494" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="499" font-size="13" fill="#f9fafb">GPIO27</text>
+<line x1="370" y1="494" x2="340" y2="494" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="120" y="480" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="230" y="499" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Z STEP</text>
+<circle cx="386" cy="530" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="535" font-size="13" fill="#f9fafb">GPIO14</text>
+<line x1="370" y1="530" x2="340" y2="530" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="120" y="516" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="230" y="535" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Z DIR</text>
+<circle cx="386" cy="566" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="571" font-size="13" fill="#f9fafb">GPIO12</text>
+<line x1="370" y1="566" x2="340" y2="566" stroke="#9ca3af" stroke-width="3"/>
+<rect x="120" y="552" width="220" height="28" rx="6" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="5 4"/>
+<text x="230" y="571" text-anchor="middle" font-size="14" font-weight="600" fill="#4b5563">free (low at boot!)</text>
+<circle cx="386" cy="602" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="607" font-size="13" fill="#f9fafb">GPIO13</text>
+<line x1="370" y1="602" x2="340" y2="602" stroke="#2f6fd6" stroke-width="3"/>
+<rect x="120" y="588" width="220" height="28" rx="6" fill="#2f6fd6" stroke="#2f6fd6"/>
+<text x="230" y="607" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">OUT1 - output</text>
+<circle cx="386" cy="638" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="643" font-size="13" fill="#f9fafb">GND</text>
+<line x1="370" y1="638" x2="340" y2="638" stroke="#6b7280" stroke-width="3"/>
+<rect x="120" y="624" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="230" y="643" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Ground</text>
+<circle cx="386" cy="674" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="400" y="679" font-size="13" fill="#f9fafb">VIN</text>
+<line x1="370" y1="674" x2="340" y2="674" stroke="#6b7280" stroke-width="3"/>
+<rect x="120" y="660" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="230" y="679" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">5 V in</text>
+<circle cx="594" cy="170" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="175" text-anchor="end" font-size="13" fill="#f9fafb">GPIO23</text>
+<line x1="610" y1="170" x2="640" y2="170" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="640" y="156" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="750" y="175" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">ENABLE (all drivers)</text>
+<circle cx="594" cy="206" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="211" text-anchor="end" font-size="13" fill="#f9fafb">GPIO22</text>
+<line x1="610" y1="206" x2="640" y2="206" stroke="#2f6fd6" stroke-width="3"/>
+<rect x="640" y="192" width="220" height="28" rx="6" fill="#2f6fd6" stroke="#2f6fd6"/>
+<text x="750" y="211" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">OUT3 - output</text>
+<circle cx="594" cy="242" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="247" text-anchor="end" font-size="13" fill="#f9fafb">TX0 (1)</text>
+<line x1="610" y1="242" x2="640" y2="242" stroke="#6b7280" stroke-width="3"/>
+<rect x="640" y="228" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="750" y="247" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">USB serial to PC</text>
+<circle cx="594" cy="278" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="283" text-anchor="end" font-size="13" fill="#f9fafb">RX0 (3)</text>
+<line x1="610" y1="278" x2="640" y2="278" stroke="#6b7280" stroke-width="3"/>
+<rect x="640" y="264" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="750" y="283" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">USB serial to PC</text>
+<circle cx="594" cy="314" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="319" text-anchor="end" font-size="13" fill="#f9fafb">GPIO21</text>
+<line x1="610" y1="314" x2="640" y2="314" stroke="#2f6fd6" stroke-width="3"/>
+<rect x="640" y="300" width="220" height="28" rx="6" fill="#2f6fd6" stroke="#2f6fd6"/>
+<text x="750" y="319" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">OUT2 - output</text>
+<circle cx="594" cy="350" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="355" text-anchor="end" font-size="13" fill="#f9fafb">GPIO19</text>
+<line x1="610" y1="350" x2="640" y2="350" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="640" y="336" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="750" y="355" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Y DIR</text>
+<circle cx="594" cy="386" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="391" text-anchor="end" font-size="13" fill="#f9fafb">GPIO18</text>
+<line x1="610" y1="386" x2="640" y2="386" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="640" y="372" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="750" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Y STEP</text>
+<circle cx="594" cy="422" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="427" text-anchor="end" font-size="13" fill="#f9fafb">GPIO5</text>
+<line x1="610" y1="422" x2="640" y2="422" stroke="#0f9aa0" stroke-width="3"/>
+<rect x="640" y="408" width="220" height="28" rx="6" fill="#0f9aa0" stroke="#0f9aa0"/>
+<text x="750" y="427" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">MPG B (pull-up)</text>
+<circle cx="594" cy="458" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="463" text-anchor="end" font-size="13" fill="#f9fafb">GPIO17</text>
+<line x1="610" y1="458" x2="640" y2="458" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="640" y="444" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="750" y="463" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">A DIR</text>
+<circle cx="594" cy="494" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="499" text-anchor="end" font-size="13" fill="#f9fafb">GPIO16</text>
+<line x1="610" y1="494" x2="640" y2="494" stroke="#2e9e4f" stroke-width="3"/>
+<rect x="640" y="480" width="220" height="28" rx="6" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="750" y="499" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">A STEP</text>
+<circle cx="594" cy="530" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="535" text-anchor="end" font-size="13" fill="#f9fafb">GPIO4</text>
+<line x1="610" y1="530" x2="640" y2="530" stroke="#0f9aa0" stroke-width="3"/>
+<rect x="640" y="516" width="220" height="28" rx="6" fill="#0f9aa0" stroke="#0f9aa0"/>
+<text x="750" y="535" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">MPG A (pull-up)</text>
+<circle cx="594" cy="566" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="571" text-anchor="end" font-size="13" fill="#f9fafb">GPIO2</text>
+<line x1="610" y1="566" x2="640" y2="566" stroke="#6b7280" stroke-width="3"/>
+<rect x="640" y="552" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="750" y="571" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Status LED</text>
+<circle cx="594" cy="602" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="607" text-anchor="end" font-size="13" fill="#f9fafb">GPIO15</text>
+<line x1="610" y1="602" x2="640" y2="602" stroke="#9ca3af" stroke-width="3"/>
+<rect x="640" y="588" width="220" height="28" rx="6" fill="#ffffff" stroke="#9ca3af" stroke-dasharray="5 4"/>
+<text x="750" y="607" text-anchor="middle" font-size="14" font-weight="600" fill="#4b5563">free</text>
+<circle cx="594" cy="638" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="643" text-anchor="end" font-size="13" fill="#f9fafb">GND</text>
+<line x1="610" y1="638" x2="640" y2="638" stroke="#6b7280" stroke-width="3"/>
+<rect x="640" y="624" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="750" y="643" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Ground</text>
+<circle cx="594" cy="674" r="7" fill="#fbbf24" stroke="#111827"/>
+<text x="580" y="679" text-anchor="end" font-size="13" fill="#f9fafb">3V3</text>
+<line x1="610" y1="674" x2="640" y2="674" stroke="#6b7280" stroke-width="3"/>
+<rect x="640" y="660" width="220" height="28" rx="6" fill="#6b7280" stroke="#6b7280"/>
+<text x="750" y="679" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">3.3 V out</text>
+<rect x="60" y="745" width="16" height="16" rx="3" fill="#2e9e4f" stroke="#2e9e4f"/>
+<text x="82" y="758" font-size="12" fill="#374151">Motion: STEP / DIR / ENABLE</text>
+<rect x="285" y="745" width="16" height="16" rx="3" fill="#e07b00" stroke="#e07b00"/>
+<text x="307" y="758" font-size="12" fill="#374151">Inputs IN1-IN4 (via optocoupler)</text>
+<rect x="510" y="745" width="16" height="16" rx="3" fill="#2f6fd6" stroke="#2f6fd6"/>
+<text x="532" y="758" font-size="12" fill="#374151">Outputs OUT1-OUT4</text>
+<rect x="735" y="745" width="16" height="16" rx="3" fill="#8a3fd1" stroke="#8a3fd1"/>
+<text x="757" y="758" font-size="12" fill="#374151">Spindle (0-10 V converter) / laser PWM</text>
+<rect x="60" y="773" width="16" height="16" rx="3" fill="#0f9aa0" stroke="#0f9aa0"/>
+<text x="82" y="786" font-size="12" fill="#374151">MPG handwheel</text>
+<rect x="285" y="773" width="16" height="16" rx="3" fill="#6b7280" stroke="#6b7280"/>
+<text x="307" y="786" font-size="12" fill="#374151">Power / system</text>
+<rect x="510" y="773" width="16" height="16" rx="3" fill="#ffffff" stroke="#9ca3af"/>
+<text x="532" y="786" font-size="12" fill="#374151">Free (boot strapping pin)</text>
+</svg>

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="820" height="1300" viewBox="0 0 820 1300">
 <rect width="820" height="1300" rx="20" fill="#0d1117"/>
 <text x="410.0" y="44" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#ffffff" text-anchor="middle">How a move travels from G-code to the motor</text>
-<text x="410.0" y="70" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#94a3b8" text-anchor="middle">ESP32 Motion v0.8.0 - follow the numbers 1 to 6</text>
+<text x="410.0" y="70" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#94a3b8" text-anchor="middle">ESP32 Motion v0.9.0 - follow the numbers 1 to 6</text>
 <rect x="20" y="110" width="780" height="430" rx="18" fill="#3b82f6" fill-opacity="0.12" stroke="#3b82f6" stroke-width="2"/>
 <rect x="40" y="96" width="136" height="28" rx="14" fill="#3b82f6"/>
 <text x="54" y="115" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="start">PC - Windows</text>

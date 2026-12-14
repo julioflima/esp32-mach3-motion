@@ -79,7 +79,7 @@ static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high 
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.8.2"
+#define FW_VERSION  "0.8.0"
 #define AP_PASS     "esp32motion"   /* password of the ESP32 network (8+ characters) */
 
 /* ------------ state ------------ */

@@ -2,10 +2,10 @@
 
 Always use the DLL and the firmware **from the same version**.
 
-## v0.8.2 - 2026-12-13
+## v0.8.0 - 2026-12-13
 **New DLL: install the DLL and flash the firmware of this version.**
 - **Simple ad hoc Wi-Fi**: the ESP32 creates its own network `ESP32-Motion-XXXX` (password `esp32motion`, `AP_PASS`); the PC joins it and the plugin connects to `192.168.4.1` (search first, then that address directly). No router, no setup page. Status page at http://192.168.4.1.
-- The setup page for a router, several machines and pairing moved to the **v0.9 preview** (branch `v0.9`). The releases v0.8.0 and v0.8.1 contained that preview; use v0.9.0 instead.
+- The setup page for a router, several machines and pairing are in the **v0.9 preview** (branch `v0.9`).
 - Docs: laser power with the PWM output (GPIO33) - wiring and Mach3 setup.
 
 ## v0.7.3 - 2026-12-11

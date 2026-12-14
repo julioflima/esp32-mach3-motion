@@ -1,3 +1,8 @@
+"""Draws docs/how-it-works.svg for the version in VERSION (or the version given).
+Usage: python3 tools/gen_how_it_works.py [version]"""
+import sys, os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VER = sys.argv[1] if len(sys.argv) > 1 else open(os.path.join(ROOT, "VERSION")).read().strip()
 W,H=820,1300
 o=[]
 A=o.append
@@ -22,7 +27,7 @@ def down(x,y1,y2,col="#f59e0b"):
 A(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">')
 A(f'<rect width="{W}" height="{H}" rx="20" fill="#0d1117"/>')
 text(W/2,44,"How a move travels from G-code to the motor",24,"#ffffff","bold","middle")
-text(W/2,70,"Follow the numbers 1 to 6",15,"#94a3b8","normal","middle")
+text(W/2,70,"ESP32 Motion v"+VER+" - follow the numbers 1 to 6",15,"#94a3b8","normal","middle")
 
 BL,PU,TE,AM,GR,RD="#3b82f6","#8b5cf6","#14b8a6","#f59e0b","#22c55e","#ef4444"
 # PC
@@ -81,4 +86,4 @@ text(718,920,"E-stop, probe",13,"#fdba74","normal","middle")
 A(f'<line x1="648" y1="890" x2="634" y2="890" stroke="#f97316" stroke-width="4"/>')
 A(f'<polygon points="636,881 636,899 622,890" fill="#f97316"/>')
 A('</svg>')
-open("docs/how-it-works.svg","w").write("\n".join(o))
+open(os.path.join(ROOT,"docs","how-it-works.svg"),"w").write("\n".join(o))

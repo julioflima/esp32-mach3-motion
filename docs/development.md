@@ -69,10 +69,21 @@ Versions are `0.MINOR.PATCH`:
 
 So a user knows: same `0.MINOR` = the DLL they already have still fits; a new `0.MINOR` = install the new DLL **and** flash the firmware of the same version.
 
+### Pictures carry the version
+
+Every picture shows the version it belongs to (`ESP32 Motion v0.8.0 - ...`). The pictures are drawn by scripts: after changing `VERSION`, run
+
+```
+python3 tools/gen_pinout.py
+python3 tools/gen_how_it_works.py
+```
+
+CI fails if `docs/esp32-pinout.svg` or `docs/how-it-works.svg` does not show the version in `VERSION`. Each release also carries its pin map as `Esp32Motion-pinout.svg`.
+
 ### Steps
 
 1. Update `CHANGELOG.md`.
-2. Set `VERSION` and `FW_VERSION` in the sketch. Only when the DLL changes (new MINOR), also set `PLUGIN_NAME` in `plugin/Esp32Motion.cpp`; from 0.8 on it carries only `0.MINOR` (e.g. `ESP32-Motion-v0.8`), so a PATCH release does not touch the DLL.
+2. Set `VERSION` and `FW_VERSION` in the sketch, and regenerate the pictures (see above). Only when the DLL changes (new MINOR), also set `PLUGIN_NAME` in `plugin/Esp32Motion.cpp`; from 0.8 on it carries only `0.MINOR` (e.g. `ESP32-Motion-v0.8`), so a PATCH release does not touch the DLL.
 3. Push to `main`: the CI publishes `v0.7.0` with `Esp32Motion.dll`, `Esp32Motion-firmware-full.bin` and `Esp32Motion-firmware-app.bin`.
 
 ## Project standard

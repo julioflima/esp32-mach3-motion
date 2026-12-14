@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 820" width="980" height="820" font-family="Helvetica, Arial, sans-serif">
 <rect width="980" height="820" fill="#ffffff"/>
-<text x="490.0" y="34" text-anchor="middle" font-size="24" font-weight="700" fill="#111827">ESP32 DevKit (30 pins) - ESP32 Motion pin map</text>
-<text x="490.0" y="58" text-anchor="middle" font-size="14" fill="#4b5563">Top view, USB connector at the bottom. Every signal goes through the interface circuits in docs/hardware.md.</text>
+<text x="490.0" y="34" text-anchor="middle" font-size="24" font-weight="700" fill="#111827">ESP32 Motion v0.8.0 - pin map (ESP32 DevKit, 30 pins)</text>
+<text x="490.0" y="58" text-anchor="middle" font-size="14" fill="#4b5563">Top view, USB at the bottom. Other boards: use the GPIO numbers printed on the board. Interface circuits: docs/hardware.md.</text>
 <rect x="370" y="70" width="240" height="660" rx="14" fill="#1f2937"/>
 <rect x="420" y="82" width="140" height="70" rx="6" fill="#9ca3af"/>
 <text x="490.0" y="122" text-anchor="middle" font-size="14" fill="#111827" font-weight="700">ESP32-WROOM-32</text>
@@ -41,7 +41,7 @@
 <text x="400" y="391" font-size="13" fill="#f9fafb">GPIO33</text>
 <line x1="370" y1="386" x2="340" y2="386" stroke="#8a3fd1" stroke-width="3"/>
 <rect x="120" y="372" width="220" height="28" rx="6" fill="#8a3fd1" stroke="#8a3fd1"/>
-<text x="230" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Spindle PWM: AVI/ACM</text>
+<text x="230" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Spindle / laser PWM</text>
 <circle cx="386" cy="422" r="7" fill="#fbbf24" stroke="#111827"/>
 <text x="400" y="427" font-size="13" fill="#f9fafb">GPIO25</text>
 <line x1="370" y1="422" x2="340" y2="422" stroke="#2e9e4f" stroke-width="3"/>
@@ -164,7 +164,7 @@
 <rect x="510" y="745" width="16" height="16" rx="3" fill="#2f6fd6" stroke="#2f6fd6"/>
 <text x="532" y="758" font-size="12" fill="#374151">Outputs OUT1-OUT4</text>
 <rect x="735" y="745" width="16" height="16" rx="3" fill="#8a3fd1" stroke="#8a3fd1"/>
-<text x="757" y="758" font-size="12" fill="#374151">Spindle: PWM to 0-10 V converter = AVI/ACM</text>
+<text x="757" y="758" font-size="12" fill="#374151">Spindle (0-10 V converter) / laser PWM</text>
 <rect x="60" y="773" width="16" height="16" rx="3" fill="#0f9aa0" stroke="#0f9aa0"/>
 <text x="82" y="786" font-size="12" fill="#374151">MPG handwheel</text>
 <rect x="285" y="773" width="16" height="16" rx="3" fill="#6b7280" stroke="#6b7280"/>

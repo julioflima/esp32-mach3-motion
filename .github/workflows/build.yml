@@ -28,6 +28,17 @@ jobs:
           cmp common/esp_proto.h   firmware/Esp32Motion/esp_proto.h
           cmp common/motion_core.h firmware/Esp32Motion/motion_core.h
 
+      - name: Pictures carry the current version
+        # every picture shows the version it belongs to; regenerate them after changing VERSION:
+        #   python3 tools/gen_pinout.py && python3 tools/gen_how_it_works.py
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          for f in docs/esp32-pinout.svg docs/how-it-works.svg; do
+            grep -q "ESP32 Motion v$v " "$f" || { echo "$f does not show v$v - run the tools/gen_*.py scripts"; exit 1; }
+          done
+          python3 tools/gen_pinout.py && python3 tools/gen_how_it_works.py
+          git diff --exit-code docs/esp32-pinout.svg docs/how-it-works.svg
+
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -85,6 +96,7 @@ jobs:
     needs: [standards, tests, plugin, firmware]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -94,6 +106,7 @@ jobs:
           cp dist/Esp32Motion-dll/Esp32Motion.dll upload/
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin upload/Esp32Motion-firmware-full.bin
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin upload/Esp32Motion-firmware-app.bin
+          cp docs/esp32-pinout.svg upload/Esp32Motion-pinout.svg
           ls -la upload
       - name: Remove assets renamed in older builds
         env:
@@ -175,6 +188,7 @@ jobs:
           cp dist/Esp32Motion-dll/Esp32Motion.dll upload/
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.merged.bin upload/Esp32Motion-firmware-full.bin
           cp dist/Esp32Motion-firmware/Esp32Motion.ino.bin upload/Esp32Motion-firmware-app.bin
+          cp docs/esp32-pinout.svg upload/Esp32Motion-pinout.svg
       - uses: softprops/action-gh-release@v2
         if: steps.ver.outputs.exists == 'false'
         with:

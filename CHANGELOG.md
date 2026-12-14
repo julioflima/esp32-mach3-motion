@@ -3,7 +3,7 @@
 Always use the DLL and the firmware **from the same version**.
 
 ## v0.9.0 - 2026-12-13 (preview)
-**Advanced Wi-Fi: several machines and Mach3 on one network.** Formerly published as 0.8.0/0.8.1; 0.8 is now the simple ad hoc Wi-Fi version.
+**Advanced Wi-Fi: several machines and Mach3 on one network.** The simple ad hoc Wi-Fi version is v0.8.0.
 **New DLL: install the DLL and flash the firmware of this version.**
 - **Pairing between Mach3 and ESP32**, for several machines on one network. Boards are named `ESP32-Motion-XXXX` (end of the board MAC); each Mach3 gets an ID `<PC name>-XXXX` (end of the PC MAC, `MachId`) and a display name (`MachName`). Pair on the board page (confirmed with the BOOT button of that board within 30 s) or by connecting that Mach3 by USB once (`PairOnUsb=1`). Kept after power off. A paired board accepts only its Mach3 over Wi-Fi.
 - Pairing can change while the machine runs; if the Mach3 driving it loses the pairing, the machine stops (E-stop, new message).

@@ -21,7 +21,8 @@ The controller is an **ESP32 DevKit (ESP32-WROOM-32, 30 or 38 pins)** plus a few
 | MPG A / B | 4 / 5 | internal pull-ups, **3.3 V signals only** |
 | Status LED | 2 | on = enabled, blinking = E-stop |
 | USB serial | 1 / 3 | link with the PC - do not use |
-| Free | 12, 15 (and 0 on 38-pin boards) | boot strapping pins: GPIO12 must be low at power-up, GPIO0 high. GPIO0 is also the BOOT button, read at power on to forget the Wi-Fi network |
+| Laser mode jumper | 15 | jumper to 3V3 = laser mode (Z up = laser off, Z down = on); leave open for a spindle. Read at power on |
+| Free | 12 (and 0 on 38-pin boards) | boot strapping pins: GPIO12 must be low at power-up, GPIO0 high |
 
 GPIO 6-11 belong to the internal flash and are never used.
 
@@ -223,6 +224,18 @@ flowchart LR
 
 - **Frequency**: `SpindlePwmHz` in the `.ini`, 50 to 20000 Hz (10-bit resolution at any frequency). Diode lasers often use 1-5 kHz, CO2 supplies 1-20 kHz: follow the laser manual.
 - **Safety**: in E-stop the ESP32 switches ENABLE and the outputs off at once and sets the PWM to 0 within a few milliseconds. Always keep the laser's own interlock / emergency switch.
+
+#### Laser on/off from the Z axis (laser mode jumper)
+
+Mach3 was made for spindles: it does not switch the laser off for the travel moves between cuts. A common fix is a "Z gate": the G-code lifts Z a little before each travel move and lowers it before each cut, and the laser is allowed only while Z is down. ESP32 Motion does this inside the firmware, so no external circuit is needed.
+
+- **Turn it on**: put a jumper from **GPIO15 to 3V3** and power the ESP32 on (it is read at power on). Without the jumper the board works as before.
+- **The rule**: a Z step **up** switches the laser off; a Z step **down** (even a single step, 0.001) lets it on. The laser power is still the Mach3 `S` value and needs **M3**: with M5, in E-stop or with the motors disabled the laser stays off.
+- **At power on and after an E-stop** the laser starts **off**, until the first Z step down.
+- It switches at the exact Z step, inside the pulse interrupt, so it is in step with the motion (no 80 ms lead).
+- Z must be on the **Z connector** (motor 3: GPIO27 STEP, GPIO14 DIR), and Z+ must be up (the Mach3 standard).
+- The board status page (Wi-Fi) shows `Laser mode (jumper GPIO15): on - Z down, laser allowed` / `on - Z up, laser off`.
+
 
 ### MPG handwheel
 

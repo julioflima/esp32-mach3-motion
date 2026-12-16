@@ -194,7 +194,7 @@ About 99 kHz per axis, on all axes at the same time.
 Yes, as a second link next to USB. The ESP32 creates its own Wi-Fi network, the PC joins it and the plugin finds the board automatically. Wi-Fi uses larger safety margins (400 ms watchdog); see [docs/wifi.md](docs/wifi.md).
 
 **Can it control a laser?**
-Yes. GPIO33 gives a PWM (50-20000 Hz) whose duty follows the Mach3 spindle speed: wire it to the laser driver PWM input and set the spindle max speed to 1000 in Mach3. See [laser wiring](docs/hardware.md#laser-power-pwm) and [Mach3 setup](docs/mach3-setup.md#laser).
+Yes. GPIO33 gives a PWM (50-20000 Hz) whose duty follows the Mach3 spindle speed: wire it to the laser driver PWM input and set the spindle max speed to 1000 in Mach3. A jumper on GPIO15 turns on the laser mode: Z up switches the laser off for travel moves, Z down switches it on (no external circuit). See [laser wiring](docs/hardware.md#laser-power-pwm) and [Mach3 setup](docs/mach3-setup.md#laser).
 
 **Does it work with Mach4 or GRBL senders?**
 No. This project is a Mach3 plugin. Mach4 and GRBL use different interfaces.

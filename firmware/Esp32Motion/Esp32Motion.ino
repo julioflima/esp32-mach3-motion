@@ -43,6 +43,7 @@
 #include "soc/gpio_struct.h"
 #include "driver/pulse_cnt.h"
 #include "esp_system.h"
+#include "soc/gpio_sig_map.h"
 
 #define WIFI_ENABLE 1          /* 0 = USB only (no Wi-Fi code at all) */
 #if WIFI_ENABLE
@@ -74,12 +75,14 @@ static const uint8_t PINS[4][2] = {
  * "on" when the optocoupler conducts (switch closed to DCM). */
 static const uint8_t IN_PINS[4]  = { 34, 35, 36, 39 };      /* IN1..IN4          */
 static const uint8_t OUT_PINS[4] = { 13, 21, 22, 32 };      /* OUT1..OUT4 (high = on) */
-#define PIN_SPINDLE 33         /* spindle PWM -> 0-10 V converter */
+#define PIN_SPINDLE 33         /* spindle PWM -> 0-10 V converter, or laser power */
+#define PIN_LASER_MODE 15      /* jumper to 3V3 at power on = laser mode: Z up/down gates the laser */
+#define LASER_Z_MOTOR  2       /* motor 3 = the Z connector (GPIO27 STEP / GPIO14 DIR) */
 #define PIN_MPG_A   4          /* MPG encoder A (internal pull-up) */
 #define PIN_MPG_B   5          /* MPG encoder B (internal pull-up) */
 #define PWM_BITS    10
 #define BAUD        921600
-#define FW_VERSION  "0.8.1"
+#define FW_VERSION  "0.8.2"
 #define AP_PASS     "esp32motion"   /* password of the ESP32 network (8+ characters) */
 
 /* ------------ state ------------ */
@@ -125,6 +128,20 @@ static void pinMasks(uint8_t pin, uint32_t m[2])
 }
 
 /* ------------ ISR: 100 kHz ------------ */
+/* Laser mode (jumper GPIO15 -> 3V3): like a laser-controller "Z gate". A Z step up turns
+ * the laser off, a Z step down (even one step) lets it on; off in E-stop and while the
+ * motors are disabled. Switched here, at the exact step, by routing GPIO33 either to the
+ * PWM generator (laser on, power = Mach3 S) or to a plain low output (laser off). */
+static bool laserMode = false;
+static volatile bool laserGate = false;
+static uint32_t ledcSig = SIG_GPIO_OUT_IDX;   /* GPIO matrix signal of the PWM on GPIO33 */
+
+static inline void IRAM_ATTR laserApply(bool on)
+{
+    laserGate = on;
+    GPIO.func_out_sel_cfg[PIN_SPINDLE].func_sel = on ? ledcSig : SIG_GPIO_OUT_IDX;
+}
+
 void IRAM_ATTR onTimer()
 {
     /* inputs first: IN1..IN4 = GPIO34, 35, 36, 39 = bits 2, 3, 4, 7 of the in1 register.
@@ -135,6 +152,12 @@ void IRAM_ATTR onTimer()
 
     uint8_t steps, dirs;
     mc_tick(&mc, &steps, &dirs);
+    if (laserMode) {
+        bool gate = laserGate;
+        if (steps & (1u << LASER_Z_MOTOR)) gate = (dirs & (1u << LASER_Z_MOTOR)) != 0;  /* dir bit 1 = Z down */
+        if (mc.estop || !mc.enabled) gate = false;
+        if (gate != laserGate) laserApply(gate);
+    }
     steps ^= stepInv;
     dirs  ^= dirInv;
 
@@ -514,7 +537,8 @@ static void webPage()
     bool tcp = tcpClient && tcpClient.connected();
     h += String("Mach3 over Wi-Fi: ") + (tcp ? "<b class='ok'>connected</b>" : "<b class='no'>not connected</b>") + "<br>";
     h += String("Machine driven by: <b>") + (activeLink == LINK_TCP ? "Wi-Fi" : "USB") + "</b><br>";
-    h += String("Motors: <b>") + (mc.estop ? "E-stop" : (mc.enabled ? "enabled" : "disabled")) + "</b></div>";
+    h += String("Motors: <b>") + (mc.estop ? "E-stop" : (mc.enabled ? "enabled" : "disabled")) + "</b><br>";
+    h += String("Laser mode (jumper GPIO15): <b>") + (laserMode ? (laserGate ? "on - Z down, laser allowed" : "on - Z up, laser off") : "off") + "</b></div>";
     h += F("<p style='color:#94a3b8'>This page refreshes every 3 s.</p></body></html>");
     web.send(200, "text/html", h);
 }
@@ -622,6 +646,16 @@ void setup()
     pinMode(PIN_LED, OUTPUT);
     ledcAttach(PIN_SPINDLE, pwmHz, PWM_BITS);
     ledcWrite(PIN_SPINDLE, 0);
+
+    /* laser mode: jumper GPIO15 -> 3V3 at power on */
+    pinMode(PIN_LASER_MODE, INPUT_PULLDOWN);
+    delay(2);
+    laserMode = digitalRead(PIN_LASER_MODE) == HIGH;
+    if (laserMode) {
+        ledcSig = GPIO.func_out_sel_cfg[PIN_SPINDLE].func_sel;    /* the PWM signal ledcAttach routed */
+        GPIO.out1_w1tc.val = 1u << (PIN_SPINDLE - 32);           /* plain-output level = low = off */
+        laserApply(false);                                        /* off until the first Z step down */
+    }
     setupMpg();
 
     mc_init(&mc, EP_DEFAULT_SLICE_US, NUM_MOTORS);

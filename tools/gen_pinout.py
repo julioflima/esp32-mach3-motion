@@ -30,6 +30,12 @@ if vtuple(VER) < (0, 6, 0):
         return out
     left, right = remap(left), remap(right)
 LEGACY = vtuple(VER) < (0, 6, 0)
+# laser mode jumper on GPIO15 (0.7.5+ in the 0.7 line, 0.8.2+, 0.9.2+)
+_v = vtuple(VER)
+LASER_JUMPER = ((0, 7, 5) <= _v < (0, 8, 0)) or ((0, 8, 2) <= _v < (0, 9, 0)) or _v >= (0, 9, 2)
+if LASER_JUMPER:
+    left = [(n, "Laser mode jumper (to 3V3)", "sp") if n == "GPIO15" else (n, f, g) for n, f, g in left]
+    right = [(n, "Laser mode jumper (to 3V3)", "sp") if n == "GPIO15" else (n, f, g) for n, f, g in right]
 col = {"mo":"#2e9e4f","in":"#e07b00","out":"#2f6fd6","sp":"#8a3fd1","mpg":"#0f9aa0","sys":"#6b7280","free":"#9ca3af"}
 W,H = 980, 820
 bx, bw, top, step = 370, 240, 110, 36

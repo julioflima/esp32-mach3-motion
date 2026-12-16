@@ -96,6 +96,7 @@ Wire the laser as in [hardware.md](hardware.md#laser-power-pwm), then in Mach3:
 - Turn the laser on and off with **M3** / **M5**: Mach3 finishes the queued motion before it runs them, so the laser switches at the right place.
 - An `S` change inside a run of G1 moves (power changes while moving) takes effect when Mach3 reads the line, up to `BufferMs` (80 ms) before the machine gets there. For engraving with many power changes, lower `BufferMs` (e.g. 30) or use M3/M5 between segments.
 - `SpindlePwmHz` = the frequency your laser expects (50-20000 Hz).
+- **Laser off on travel moves**: with the laser mode jumper (GPIO15 to 3V3) the laser follows Z: Z up = off, Z down = on. Make the G-code lift Z slightly for travel moves and lower it for cuts; then the laser can stay on M3 for the whole job. See [hardware.md](hardware.md#laser-onoff-from-the-z-axis-laser-mode-jumper).
 
 ## 6. Homing
 

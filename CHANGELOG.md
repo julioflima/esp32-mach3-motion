@@ -2,6 +2,11 @@
 
 Always use the DLL and the firmware **from the same version**.
 
+## v0.8.2 - 2026-12-16
+Firmware only (the 0.8 DLL stays).
+- **Laser mode (Z gate)**: with a jumper from GPIO15 to 3V3 at power on, a Z step up switches the laser off and a Z step down lets it on, at the exact step inside the pulse interrupt. Replaces the external flip-flop circuit used to switch the laser off on travel moves. Off in E-stop, with the motors disabled and with M5; off at power on until the first Z step down.
+- Status page shows the laser mode.
+
 ## v0.8.1 - 2026-12-14
 Firmware only (the 0.8 DLL stays).
 - **Fix: over Wi-Fi, jogging or any move stopped the machine (Mach3 RESET blinking, link looked lost).** Since 0.7.3 the communication loop shared CPU core 1 with the 200 kHz pulse interrupt; while the motors moved it got too little time to read the link, and the watchdog stopped the machine. The communication now runs in its own task on core 0, next to Wi-Fi; the pulse interrupt has core 1 alone.
